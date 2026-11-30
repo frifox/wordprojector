@@ -169,10 +169,32 @@ func (h *hub) broadcast(msg any) {
 		case c.send <- data:
 		default:
 			// slow client: drop oldest by closing
+			if c.role == "projector" {
+				log.Printf("display %d: its page does not keep up, dropping its connection", c.disp)
+			}
 			close(c.send)
 			delete(h.clients, c)
 		}
 	}
+}
+
+// identify records what a client is, as its hello says.
+func (h *hub) identify(c *client, role string, disp int) {
+	h.mu.Lock()
+	c.role, c.disp = role, disp
+	h.mu.Unlock()
+}
+
+// hasProjector reports whether a connection of the page of display disp is open.
+func (h *hub) hasProjector(disp int) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.role == "projector" && c.disp == disp {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *hub) add(c *client) {
@@ -219,7 +241,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.hub.remove(c)
 			if c.role == "projector" {
-				s.Engine.PageReady(c.disp, false)
+				log.Printf("display %d: its page disconnected: %v", c.disp, err)
+				// a page that reconnected may be here already, with the old connection only now noticed as closed
+				if !s.hub.hasProjector(c.disp) {
+					s.Engine.PageReady(c.disp, false)
+				}
 			}
 			return
 		}
@@ -238,9 +264,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		switch msg.Type {
 		case "hello":
-			c.role, c.disp = msg.Role, msg.Disp
-		case "ready": // a display page has drawn its first state
+			s.hub.identify(c, msg.Role, msg.Disp)
 			if c.role == "projector" {
+				log.Printf("display %d: its page connected", c.disp)
+			}
+		case "ready": // a display page has a state (it says so again after every reconnect)
+			if c.role == "projector" {
+				if !s.Engine.IsPageReady(c.disp) {
+					log.Printf("display %d: its page is ready", c.disp)
+				}
 				s.Engine.PageReady(c.disp, true)
 			}
 		case "applied": // ... has put this state version into its document (also while its window is hidden)

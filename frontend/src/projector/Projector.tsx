@@ -8,6 +8,8 @@ export default function Projector({ disp }: { disp: number }) {
   const [state, setState] = useState<LiveState | null>(null);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const socketRef = useRef<Socket | null>(null);
+  // counts the connections to the program
+  const [connection, setConnection] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -41,6 +43,8 @@ export default function Projector({ disp }: { disp: number }) {
         }
       }
     });
+    // every connection, also one made again after the first was lost, is told what this page has (see below)
+    s.onStatus = (connected) => { if (connected) setConnection((n) => n + 1); };
     s.start();
     const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     window.addEventListener('resize', onResize);
@@ -59,19 +63,19 @@ export default function Projector({ disp }: { disp: number }) {
     };
   }, [disp]);
 
-  // Tell the program when this page has its first state (a new window is shown only then) and, for each later one, when it
-  // is in the document: that happens also while the window is hidden, when nothing is drawn and the animation frames
-  // below do not run.
-  const readySent = useRef(false);
+  // Tell the program when this page has a state (a new window is shown only then) and, for each later one, when it is in
+  // the document: that happens also while the window is hidden, when nothing is drawn and the animation frames below do
+  // not run. After a reconnect both are said again: the program forgets a page whose connection it lost.
+  const readySent = useRef(0); // the connection that was told this page is ready
   const version = state?.version;
   useEffect(() => {
-    if (version === undefined) return;
-    if (!readySent.current) {
-      readySent.current = true;
+    if (version === undefined || !connection) return;
+    if (readySent.current !== connection) {
+      readySent.current = connection;
       socketRef.current?.send({ type: 'ready', disp });
     }
     socketRef.current?.send({ type: 'applied', disp, version });
-  }, [version, disp]);
+  }, [version, disp, connection]);
   // Tell the program when this page has drawn each state (the window is hidden only then, so it never keeps an old
   // picture that would flash the next time it is shown). Turning off is a cut, so this takes a couple of frames.
   // whether the window is meant to be on screen with this state, and was with the one before: a state that turns the window
@@ -102,7 +106,7 @@ export default function Projector({ disp }: { disp: number }) {
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version]);
+  }, [version, connection]);
 
   const display = state?.displays.find((d) => d.disp === disp) || state?.displays[0];
   const slide = display?.slide;
