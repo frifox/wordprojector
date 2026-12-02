@@ -290,6 +290,7 @@ export default function LivePanel() {
             <div
               key={i}
               className={live.type === 'picture' ? `thumb ${live.selection.includes(i) ? 'sel' : ''}` : `item spaced ${isBible ? 'verse' : ''} ${(isBible && multi ? pending : live.selection).includes(i) ? 'sel' : ''} ${live.type === 'song' ? 'nowrap' : ''}`}
+              title={live.type === 'picture' ? it.text : undefined} // the name of the picture or video
               onMouseDown={(e) => onDown(i, e)} onMouseEnter={() => onEnter(i)}
               onDoubleClick={() => { if (!(isBible && multi)) api.liveIndex(i, true); }}
             >

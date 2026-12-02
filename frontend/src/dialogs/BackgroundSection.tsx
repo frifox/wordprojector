@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import type { PassiveSettings, Slide, ThemeImage } from '../lib/types';
 import { pickFiles, imageAndVideoFilter } from '../lib/files';
 import LoopVideo from '../projector/LoopVideo';
+import { probeVideo, warnUnplayable } from '../lib/video';
 import PhotoViewer from '../components/PhotoViewer';
 
 /** One image in the collection. While the picture is still being added or loaded it shows a spinner instead. */
@@ -132,7 +133,16 @@ export default function BackgroundSection({ themeId, v, onChange, onPool, top }:
     const paths = await pickFiles(boot.desktop, t('Select images or videos for the wallpaper'), [imageAndVideoFilter], true);
     if (!paths.length) return;
     setPending(paths.map((p) => p.split(/[\\/]/).pop() || p));
-    try { apply(await api.addThemeImages(themeId, 'passive', 1, paths)); } catch (e) { alertDialog(t('Error'), String((e as Error).message || e)); } finally { setPending([]); }
+    try {
+      const known = new Set(images.map((i) => i.id));
+      let list = await api.addThemeImages(themeId, 'passive', 1, paths);
+      // a video is tried before it is kept: one this computer cannot play would show an error sign on the displays
+      const unplayable: ThemeImage[] = [];
+      for (const img of list) if (img.video && !known.has(img.id) && !(await probeVideo(`/api/theme-images/${img.id}`)).playable) unplayable.push(img);
+      for (const img of unplayable) list = await api.removeThemeImage(themeId, 'passive', 1, img.id);
+      apply(list);
+      if (unplayable.length) warnUnplayable(unplayable.map((i) => i.name));
+    } catch (e) { alertDialog(t('Error'), String((e as Error).message || e)); } finally { setPending([]); }
   };
   // Space shows the highlighted picture full window, like the slides of a slide show
   const [viewing, setViewing] = useState(false);
