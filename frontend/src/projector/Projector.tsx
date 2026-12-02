@@ -131,7 +131,7 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
   slide: RenderSlide; width: number; height: number; videoRef: React.RefObject<HTMLVideoElement | null>;
   socket: React.RefObject<Socket | null>; disp: number; state: LiveState | null; instant: boolean;
 }) {
-  // every slide is a layer of its own, stacked in order: a new one fades in over whatever is showing (however many
+  // every slide is a layer of its own, stacked in order: a new one fades in over whatever is showing (a layer with no background of its own, because a video plays under it, fades out as the new one fades in) (however many
   // are still fading) and the layers under it are dropped once it is fully opaque
   type Layer = { id: number; slide: RenderSlide; fade: boolean; ms: number };
   const nextId = useRef(1);
@@ -164,8 +164,8 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
   // The video behind the slide (the theme's idle screen) plays in a layer of its own under the slides, so that it goes on while
   // the text on it changes; a slide whose video is another one draws its own.
   const bgVideo = bgVideoOf(slide?.background);
-  const render = (layer: Layer, visible: boolean) => { const s = layer.slide; const own = bgVideoOf(s?.background); const hollow = !!bgVideo && own?.url === bgVideo.url; return (
-      <div key={layer.id} style={{ position: 'absolute', inset: 0, animation: layer.fade ? `wp-fade-in ${layer.ms / 1000}s ease both` : 'none', pointerEvents: 'none', willChange: 'opacity' }}>
+  const render = (layer: Layer, visible: boolean, next?: Layer) => { const s = layer.slide; const own = bgVideoOf(s?.background); const hollow = !!bgVideo && own?.url === bgVideo.url; return (
+      <div key={layer.id} style={{ position: 'absolute', inset: 0, animation: next?.fade && hollow ? `wp-fade-out ${next.ms / 1000}s ease both` : layer.fade ? `wp-fade-in ${layer.ms / 1000}s ease both` : 'none', pointerEvents: 'none', willChange: 'opacity' }}>
         {!s ? null : s.kind === 'video' && s.video ? (
           <video
             ref={visible ? videoRef : undefined}
@@ -200,7 +200,7 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
   return (
     <>
       {bgVideo?.url && <div key="bgvideo" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><LoopVideo key={bgVideo.url} url={bgVideo.url} fit={bgVideo.fit || 'fill'} /></div>}
-      {layers.map((l, i) => render(l, i === layers.length - 1))}
+      {layers.map((l, i) => render(l, i === layers.length - 1, layers[i + 1]))}
     </>
   );
 }
