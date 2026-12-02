@@ -469,6 +469,20 @@ func (s *Server) routes() {
 		}
 		ok(w)
 	})
+	// the page took a frame of a video slide that is saved (one that has only the plain picture)
+	m.HandleFunc("POST /api/slides/{id}/poster", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := pathID(r, "id")
+		frame, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+		if err != nil {
+			writeErr(w, 400, err)
+			return
+		}
+		if err := s.Engine.Slides.SetPoster(id, frame); err != nil {
+			writeErr(w, 400, err)
+			return
+		}
+		ok(w)
+	})
 	m.HandleFunc("GET /api/blob/{key}", func(w http.ResponseWriter, r *http.Request) {
 		b, found := s.Engine.TempImage(r.PathValue("key"), r.URL.Query().Get("size"))
 		if !found || len(b) == 0 {

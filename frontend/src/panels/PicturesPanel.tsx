@@ -10,7 +10,7 @@ import { useData } from '../lib/hooks';
 import type { SlideShow, SlideShowFull, Slide, ScheduleItem } from '../lib/types';
 import { confirmDialog, alertDialog } from '../components/Modal';
 import { pickFiles, imageAndVideoFilter, type FolderPick } from '../lib/files';
-import { finishVideoSlides, videoSourceURL } from '../lib/video';
+import { finishVideoSlides, posterVersion, retakeFrames, videoSourceURL } from '../lib/video';
 import NameInfoDialog from '../dialogs/NameInfoDialog';
 import { usePickerActive } from '../lib/picker';
 import { startScheduleDrag } from '../lib/dnd';
@@ -19,7 +19,7 @@ import FolderImportDialog, { type FolderImportOptions } from '../dialogs/FolderI
 
 export function slideURL(s: Slide, size: 'full' | 'small' | 'prev' | 'video') {
   if (size === 'video') return s.id > 0 ? `/api/slides/${s.id}/video` : videoSourceURL(s);
-  return s.id > 0 ? `/api/slides/${s.id}/image?size=${size}` : `/api/blob/${encodeURIComponent(s.temp || '')}?size=${size}`;
+  return s.id > 0 ? `/api/slides/${s.id}/image?size=${size}&v=${posterVersion(s.id)}` : `/api/blob/${encodeURIComponent(s.temp || '')}?size=${size}`;
 }
 
 const PlusIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></svg>;
@@ -59,6 +59,7 @@ export default function PicturesPanel({ active }: { active: boolean }) {
     setSlides(ss.slides);
     setPicked(ss.slides.length ? [0] : []);
     anchor.current = 0;
+    retakeFrames(ss.slides, () => setSlides((cur) => [...cur]));
   };
   const select = (s: SlideShow) => {
     fromSchedule.current = false;

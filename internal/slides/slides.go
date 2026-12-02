@@ -4,6 +4,8 @@ package slides
 
 import (
 	"bytes"
+	"fmt"
+	"sync"
 	"database/sql"
 	"image"
 	"image/color"
@@ -62,8 +64,10 @@ type Slide struct {
 	Linked bool `json:"linked,omitempty"`
 	// Video is true for a video file (its extension says so): it is played, over and over, when the slide is shown. The
 	// pictures of the slide are then only a frame of it, for the lists.
-	Video  bool `json:"video,omitempty"`
-	Width  int  `json:"width"`
+	Video bool `json:"video,omitempty"`
+	// NoFrame is set for a video slide that still has the plain picture (no frame of the video was taken yet).
+	NoFrame bool `json:"noFrame,omitempty"`
+	Width   int  `json:"width"`
 	Height int  `json:"height"`
 }
 
@@ -209,6 +213,11 @@ func (r *Repo) Get(id int64) (ShowWithSlides, error) {
 		sl.Video = IsVideoSlide(sl.Path)
 		if sl.Video {
 			// a video has no size of its own here: it fills the screen as the settings say
+			if file != "" {
+				if b, err := os.ReadFile(r.filePath(file, "small")); err == nil {
+					sl.NoFrame = bytes.Equal(b, plainPoster())
+				}
+			}
 		} else if sl.Linked {
 			// the size of the picture where it lies (nothing when it has been moved away)
 			if f, err := os.Open(sl.Path); err == nil {
@@ -507,6 +516,33 @@ func Prepare(img image.Image, sets Settings) *Images {
 	out.Preview = EncodeJPEG(Scale(img, 400, 400))
 	out.Small = EncodeJPEG(Scale(img, 100, 100))
 	return out
+}
+
+var (
+	plainOnce  sync.Once
+	plainSmall []byte
+)
+
+// plainPoster is the small picture that a video slide has until a frame of its video is taken.
+func plainPoster() []byte {
+	plainOnce.Do(func() { plainSmall = Prepare(VideoPoster(), Settings{}).Small })
+	return plainSmall
+}
+
+// SetPoster makes a frame of a video (a JPEG or PNG) the pictures of a video slide that is saved.
+func (r *Repo) SetPoster(id int64, frame []byte) error {
+	img, err := DecodeBytes(frame)
+	if err != nil {
+		return err
+	}
+	var file, path string
+	if err := r.DB.QueryRow("SELECT COALESCE(file,''), COALESCE(path,'') FROM Slides WHERE id = ?", id).Scan(&file, &path); err != nil {
+		return err
+	}
+	if file == "" || !IsVideoSlide(path) {
+		return fmt.Errorf("not a video slide")
+	}
+	return r.writeFiles(file, Prepare(img, Settings{}), false)
 }
 
 // VideoPoster is the picture a video slide has until a frame of the video is available: a dark picture with a play sign.

@@ -16,7 +16,7 @@ function background(th: Theme): RenderSlide['background'] {
   const bg: RenderSlide['background'] = { type: 'color', color: th.backgroundColor || '#000000', clear };
   // the picture of the theme shows through a see-through color
   if (clear > 0 && th.passive.useBackground && th.passive.imageId > 0) {
-    bg.under = { type: 'image', url: `/api/theme-images/${th.passive.imageId}`, fit: ({ 0: 'fill', 1: 'cover', 2: 'contain' } as const)[th.passive.backgroundFit as 0 | 1 | 2] ?? 'fill' };
+    bg.under = { type: th.passive.video ? 'video' : 'image', url: `/api/theme-images/${th.passive.imageId}`, fit: ({ 0: 'fill', 1: 'cover', 2: 'contain' } as const)[th.passive.backgroundFit as 0 | 1 | 2] ?? 'fill' };
   }
   return bg;
 }

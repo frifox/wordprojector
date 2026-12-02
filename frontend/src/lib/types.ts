@@ -115,6 +115,8 @@ export interface Slide {
   temp?: string;
   /** a video file: played in a loop when the slide is shown */
   video?: boolean;
+  /** a video slide that has only the plain picture: a frame of its video is taken when it is shown in a list */
+  noFrame?: boolean;
   width: number;
   height: number;
 }

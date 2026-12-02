@@ -156,7 +156,7 @@ export default function BackgroundSection({ themeId, v, onChange, onPool, top }:
   // the picture on view moves with the arrows; the highlighted one changes only with "Use This"
   const [viewIndex, setViewIndex] = useState(0);
   const openViewer = () => { setViewIndex(Math.max(0, images.findIndex((img) => img.id === v.imageId))); setViewing(true); };
-  const choose = (img: ThemeImage) => onChange({ imageId: img.id, useBackground: true });
+  const choose = (img: ThemeImage) => onChange({ imageId: img.id, useBackground: true, video: !!img.video });
   const renameImg = async (img: ThemeImage, name: string) => {
     try { apply(await api.renameThemeImage(themeId, 'passive', 1, img.id, name)); } catch (e) { alertDialog(t('Error'), String((e as Error).message || e)); }
   };
