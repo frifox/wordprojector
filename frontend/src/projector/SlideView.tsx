@@ -1,12 +1,22 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
-import type { AnnounceSlide, BibleSlide, RenderSlide, SongSlide } from '../lib/types';
+import type { AnnounceSlide, Background, BibleSlide, RenderSlide, SongSlide } from '../lib/types';
+import LoopVideo from './LoopVideo';
 import { alignCss, endingStrings, fitText, fitWrapped, fontCss, fontPx, fontProps, justifyCss, lineBox, measureText, shadowCss } from './fit';
+
+/** The video a background plays, when it has one: the background itself, or the picture under a see-through color. */
+export function bgVideoOf(bg: Background | undefined): Background | undefined {
+  if (!bg) return undefined;
+  if (bg.type === 'video') return bg;
+  return bg.under?.type === 'video' ? bg.under : undefined;
+}
 
 /**
  * Renders one slide at a given pixel size. Used full screen by the projector
  * window and scaled down by the operator's live preview.
+ * `hollow`: the video of the background is not drawn here, a layer under this one plays it (the display window keeps one
+ * video going while its slides change). `still`: videos show a frame and do not play (thumbnails).
  */
-export default function SlideView({ slide, width, height }: { slide: RenderSlide; width: number; height: number }) {
+export default function SlideView({ slide, width, height, hollow = false, still = false }: { slide: RenderSlide; width: number; height: number; hollow?: boolean; still?: boolean }) {
   const bg = slide.background;
   const style: React.CSSProperties = {
     position: 'absolute',
@@ -14,7 +24,7 @@ export default function SlideView({ slide, width, height }: { slide: RenderSlide
     width,
     height,
     overflow: 'hidden',
-    background: '#000',
+    background: hollow ? 'transparent' : '#000',
   };
   // a see-through color lets the picture under it show (black when there is none)
   const under = bg.type === 'color' ? bg.under : undefined;
@@ -23,10 +33,12 @@ export default function SlideView({ slide, width, height }: { slide: RenderSlide
       {under?.type === 'image' && under.url && (
         <img src={under.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: under.fit || 'fill' }} draggable={false} />
       )}
+      {under?.type === 'video' && under.url && !hollow && <LoopVideo key={under.url} url={under.url} fit={under.fit || 'fill'} still={still} />}
       {bg.type === 'color' && <div style={{ position: 'absolute', inset: 0, background: bg.color || '#000', opacity: 1 - (bg.clear ?? 0) / 100 }} />}
       {bg.type === 'image' && bg.url && (
         <img src={bg.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bg.fit || 'fill' }} draggable={false} />
       )}
+      {bg.type === 'video' && bg.url && !hollow && <LoopVideo key={bg.url} url={bg.url} fit={bg.fit || 'fill'} still={still} />}
       {slide.kind === 'test' && slide.test && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#fff', gap: height * 0.03,
           background: 'repeating-linear-gradient(45deg, #101010, #101010 40px, #181818 40px, #181818 80px)', border: `${Math.max(3, height * 0.012)}px solid #4a8ae0`, boxSizing: 'border-box', fontFamily: 'sans-serif' }}>
@@ -39,7 +51,7 @@ export default function SlideView({ slide, width, height }: { slide: RenderSlide
       {slide.kind === 'bible' && slide.bible && <BibleView s={slide.bible} width={width} height={height} />}
       {slide.kind === 'song' && slide.song && <SongView s={slide.song} width={width} height={height} />}
       {slide.kind === 'announce' && slide.announce && <AnnounceView s={slide.announce} width={width} height={height} />}
-      {slide.kind === 'picture' && slide.picture && <PictureView url={slide.picture.url} w={slide.picture.width} h={slide.picture.height} expandSmall={slide.picture.expandSmall} fitType={slide.picture.fitType} width={width} height={height} />}
+      {slide.kind === 'picture' && slide.picture && <PictureView url={slide.picture.url} video={!!slide.picture.video} still={still} w={slide.picture.width} h={slide.picture.height} expandSmall={slide.picture.expandSmall} fitType={slide.picture.fitType} width={width} height={height} />}
     </div>
   );
 }
@@ -277,7 +289,7 @@ function AnnounceView({ s, width, height }: { s: AnnounceSlide; width: number; h
   );
 }
 
-function PictureView({ url, w, h, expandSmall, fitType, width, height }: { url: string; w: number; h: number; expandSmall: boolean; fitType: number; width: number; height: number }) {
+function PictureView({ url, video, still, w, h, expandSmall, fitType, width, height }: { url: string; video: boolean; still: boolean; w: number; h: number; expandSmall: boolean; fitType: number; width: number; height: number }) {
   const small = w > 0 && h > 0 && w < width && h < height;
   const expand = small ? expandSmall : true;
   let objectFit: React.CSSProperties['objectFit'] = 'contain';
@@ -289,6 +301,10 @@ function PictureView({ url, w, h, expandSmall, fitType, width, height }: { url: 
   else if (fitType === 1) objectFit = 'cover';
   else objectFit = 'fill';
   // fitType: 0 = keep aspect, 1 = keep aspect by expanding, 2 = stretch (matches setBackPixmap modes 1,2,0)
+  if (video) {
+    const fit = objectFit === 'cover' ? 'cover' : objectFit === 'fill' ? 'fill' : 'contain';
+    return <LoopVideo key={url} url={url} fit={fit} still={still} style={size} />;
+  }
   return <img src={url} alt="" draggable={false} style={{ position: 'absolute', objectFit, ...size }} />;
 }
 

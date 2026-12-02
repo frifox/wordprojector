@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import Socket, { type WsMessage } from '../lib/ws';
 import type { LiveState, RenderSlide } from '../lib/types';
 import ScaledSlide from './ScaledSlide';
+import LoopVideo from './LoopVideo';
+import { bgVideoOf } from './SlideView';
 
 /** Full screen projector page: /projector/N */
 export default function Projector({ disp }: { disp: number }) {
@@ -159,7 +161,10 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
     document.addEventListener('visibilitychange', snap);
     return () => document.removeEventListener('visibilitychange', snap);
   }, [slide]);
-  const render = (layer: Layer, visible: boolean) => { const s = layer.slide; return (
+  // The video behind the slide (the theme's idle screen) plays in a layer of its own under the slides, so that it goes on while
+  // the text on it changes; a slide whose video is another one draws its own.
+  const bgVideo = bgVideoOf(slide?.background);
+  const render = (layer: Layer, visible: boolean) => { const s = layer.slide; const own = bgVideoOf(s?.background); const hollow = !!bgVideo && own?.url === bgVideo.url; return (
       <div key={layer.id} style={{ position: 'absolute', inset: 0, animation: layer.fade ? `wp-fade-in ${layer.ms / 1000}s ease both` : 'none', pointerEvents: 'none', willChange: 'opacity' }}>
         {!s ? null : s.kind === 'video' && s.video ? (
           <video
@@ -188,12 +193,13 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
             }}
           />
         ) : (
-          <ScaledSlide slide={s} width={width} height={height} />
+          <ScaledSlide slide={s} width={width} height={height} hollow={hollow} />
         )}
       </div>
     ); };
   return (
     <>
+      {bgVideo?.url && <div key="bgvideo" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><LoopVideo key={bgVideo.url} url={bgVideo.url} fit={bgVideo.fit || 'fill'} /></div>}
       {layers.map((l, i) => render(l, i === layers.length - 1))}
     </>
   );

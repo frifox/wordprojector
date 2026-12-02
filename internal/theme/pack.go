@@ -81,6 +81,9 @@ func (r *Repo) Export(id int64) (data []byte, name string, err error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for i, img := range images {
+		if img.Video {
+			continue // a video can be hundreds of megabytes: the file has pictures only
+		}
 		b, err := r.ImageData(img.ID)
 		if err != nil {
 			return nil, "", fmt.Errorf("the picture %q: %w", img.Name, err)

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"io"
 	"io/fs"
 	"strings"
 	"time"
@@ -446,6 +447,28 @@ func (s *Server) routes() {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 		serveImage(w, r, b)
 	})
+	m.HandleFunc("GET /api/slides/{id}/video", func(w http.ResponseWriter, r *http.Request) {
+		id, _ := pathID(r, "id")
+		p, ok := s.Engine.Slides.VideoFile(id)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		serveVideo(w, r, p)
+	})
+	// the page took a frame of a video slide that was just added: it becomes the picture of the slide in the lists
+	m.HandleFunc("POST /api/slideshows/poster", func(w http.ResponseWriter, r *http.Request) {
+		frame, err := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+		if err != nil {
+			writeErr(w, 400, err)
+			return
+		}
+		if err := s.Engine.SetTempPoster(r.URL.Query().Get("temp"), frame); err != nil {
+			writeErr(w, 400, err)
+			return
+		}
+		ok(w)
+	})
 	m.HandleFunc("GET /api/blob/{key}", func(w http.ResponseWriter, r *http.Request) {
 		b, found := s.Engine.TempImage(r.PathValue("key"), r.URL.Query().Get("size"))
 		if !found || len(b) == 0 {
@@ -496,7 +519,7 @@ func (s *Server) routes() {
 			http.NotFound(w, r)
 			return
 		}
-		http.ServeFile(w, r, p)
+		serveVideo(w, r, p)
 	})
 	m.HandleFunc("GET /api/file", func(w http.ResponseWriter, r *http.Request) {
 		// serve an arbitrary local image/file (announcement backgrounds etc.)
@@ -668,6 +691,13 @@ func (s *Server) routes() {
 		}
 		_ = readJSON(r, &in)
 		for _, p := range in.Paths {
+			if media.IsVideo(p) { // a video is kept as it is and played in a loop
+				if _, err := s.Engine.Themes.AddVideo(id, r.PathValue("kind"), disp, filepath.Base(p), p); err != nil {
+					writeErr(w, 500, err)
+					return
+				}
+				continue
+			}
 			b, err := loadBackground(p)
 			if err != nil {
 				writeErr(w, 400, err)
@@ -720,6 +750,10 @@ func (s *Server) routes() {
 	})
 	m.HandleFunc("GET /api/theme-images/{img}", func(w http.ResponseWriter, r *http.Request) {
 		img, _ := pathID(r, "img")
+		if p, video := s.Engine.Themes.ImageFile(img); video {
+			serveVideo(w, r, p)
+			return
+		}
 		b, err := s.Engine.Themes.ImageData(img)
 		if err != nil || len(b) == 0 {
 			http.NotFound(w, r)
@@ -894,6 +928,16 @@ func serveImage(w http.ResponseWriter, r *http.Request, b []byte) {
 
 // loadBackground reads an image file and re-encodes it as JPEG (quality 90)
 // the way the original stored backgrounds.
+// serveVideo sends a video file (or any media file) with the content type its extension says, in ranges: the player
+// seeks in it and starts the loop over again by asking for the beginning.
+func serveVideo(w http.ResponseWriter, r *http.Request, path string) {
+	if media.IsVideo(path) {
+		w.Header().Set("Content-Type", media.VideoMime(path))
+	}
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	http.ServeFile(w, r, path)
+}
+
 func loadBackground(path string) ([]byte, error) {
 	if path == "" {
 		return nil, nil
@@ -978,11 +1022,45 @@ func (s *Server) stashSlides(w http.ResponseWriter, r *http.Request) {
 		img.Small, _ = s.Engine.Slides.Image(sl.ID, "small")
 		img.Preview, _ = s.Engine.Slides.Image(sl.ID, "prev")
 		key := fmt.Sprintf("tmp%d_%d", time.Now().UnixNano(), sl.ID)
+		if sl.Video && !sl.Linked {
+			// the show deletes its copy of the video when it is saved without the slide: keep one for taking it back
+			if from, ok := s.Engine.Slides.VideoFile(sl.ID); ok {
+				if to, err := stashFile(from, key); err == nil {
+					img.VideoSrc, img.VideoMoved = to, true
+				}
+			}
+		}
 		s.Engine.AddTempImage(key, img)
 		sl.ID, sl.Temp = 0, key
 		out = append(out, sl)
 	}
 	writeJSON(w, out)
+}
+
+// stashFile copies a file into the folder where the copies of removed slides wait for an undo.
+func stashFile(from, key string) (string, error) {
+	dir := filepath.Join(os.TempDir(), "wordprojector-undo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	to := filepath.Join(dir, key+strings.ToLower(filepath.Ext(from)))
+	out, err := os.Create(to)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(to)
+	}
+	return to, err
 }
 
 // imagesJob is the job whose progress is reported while the pictures of a folder are prepared.
@@ -1013,7 +1091,7 @@ func (s *Server) addFolderImages(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}
-		if !strings.HasPrefix(d.Name(), ".") && folderImageExt[strings.ToLower(filepath.Ext(p))] {
+		if !strings.HasPrefix(d.Name(), ".") && (folderImageExt[strings.ToLower(filepath.Ext(p))] || media.IsVideo(p)) {
 			paths = append(paths, p)
 		}
 		return nil
@@ -1033,6 +1111,14 @@ func (s *Server) prepareImages(paths []string, link bool, progress modules.Progr
 	for i, p := range paths {
 		if progress != nil {
 			progress(i, len(paths), filepath.Base(p))
+		}
+		if media.IsVideo(p) { // a video: its pictures are a plain one until the page has taken a frame of the video
+			prepared := slides.Prepare(slides.VideoPoster(), sets)
+			prepared.VideoSrc = p
+			key := fmt.Sprintf("tmp%d_%d", time.Now().UnixNano(), i)
+			s.Engine.AddTempImage(key, prepared)
+			out = append(out, slides.Slide{Name: filepath.Base(p), Path: p, Temp: key, Linked: link, Video: true})
+			continue
 		}
 		img, err := slides.Decode(p)
 		if err != nil {

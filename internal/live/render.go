@@ -9,7 +9,7 @@ import (
 
 // Background describes what is painted behind the text.
 type Background struct {
-	Type  string `json:"type"` // "color" | "image"
+	Type  string `json:"type"` // "color" | "image" | "video" (played in a loop, without sound)
 	Color string `json:"color,omitempty"`
 	URL   string `json:"url,omitempty"`
 	Fit   string `json:"fit,omitempty"` // how an image fills the screen: "cover", "contain" or "fill" (stretch)
@@ -100,6 +100,8 @@ type PictureSlide struct {
 	Height      int    `json:"height"`
 	ExpandSmall bool   `json:"expandSmall"`
 	FitType     int    `json:"fitType"`
+	// Video: URL is a video file, played in a loop (without sound)
+	Video bool `json:"video,omitempty"`
 }
 
 // VideoSlide plays a media file.

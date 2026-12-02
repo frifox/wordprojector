@@ -898,5 +898,14 @@
 "Word Projector closes and removes what you chose.": "Word Projector закроется и удалит выбранное.",
 "This is a portable copy: its data is next to the program.": "Это переносная копия: её данные лежат рядом с программой.",
 "This is not the Word Projector app.": "Это не приложение Word Projector.",
-"Install Word Projector?": "Установить Word Projector?"
+"Install Word Projector?": "Установить Word Projector?",
+"Videos": "Видео",
+"Images and Videos": "Изображения и видео",
+"Select images or videos for the wallpaper": "Выберите изображения или видео для фона",
+"No images or videos yet. Use Add to choose some.": "Пока нет изображений или видео. Выберите их кнопкой «Добавить».",
+"Select Images or Videos to Open": "Выберите изображения или видео",
+"Video": "Видео",
+"This computer cannot play this video.": "Этот компьютер не может воспроизвести это видео.",
+"These videos cannot be played on this computer": "Эти видео нельзя воспроизвести на этом компьютере",
+"This computer has no codec for them. Another format, such as MP4 (H.264), usually works.": "На этом компьютере нет кодека для них. Другой формат, например MP4 (H.264), обычно работает."
 }

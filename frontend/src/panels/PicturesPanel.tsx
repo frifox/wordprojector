@@ -9,14 +9,16 @@ import Splitter from '../components/Splitter';
 import { useData } from '../lib/hooks';
 import type { SlideShow, SlideShowFull, Slide, ScheduleItem } from '../lib/types';
 import { confirmDialog, alertDialog } from '../components/Modal';
-import { pickFiles, imageFilter, type FolderPick } from '../lib/files';
+import { pickFiles, imageAndVideoFilter, type FolderPick } from '../lib/files';
+import { finishVideoSlides, videoSourceURL } from '../lib/video';
 import NameInfoDialog from '../dialogs/NameInfoDialog';
 import { usePickerActive } from '../lib/picker';
 import { startScheduleDrag } from '../lib/dnd';
 import PhotoViewer from '../components/PhotoViewer';
 import FolderImportDialog, { type FolderImportOptions } from '../dialogs/FolderImportDialog';
 
-export function slideURL(s: Slide, size: 'full' | 'small' | 'prev') {
+export function slideURL(s: Slide, size: 'full' | 'small' | 'prev' | 'video') {
+  if (size === 'video') return s.id > 0 ? `/api/slides/${s.id}/video` : videoSourceURL(s);
   return s.id > 0 ? `/api/slides/${s.id}/image?size=${size}` : `/api/blob/${encodeURIComponent(s.temp || '')}?size=${size}`;
 }
 
@@ -94,8 +96,8 @@ export default function PicturesPanel({ active }: { active: boolean }) {
     load(r.id);
   };
   // the pictures of the folder as slides: with or without those of its subfolders, copied or linked
-  const folderSlides = (f: FolderPick, o: FolderImportOptions) =>
-    f.dir ? api.folderImages(f.dir, o.recursive, !o.copy) : api.addImages((o.recursive ? f.paths : f.topPaths ?? f.paths) ?? [], false);
+  const folderSlides = async (f: FolderPick, o: FolderImportOptions) =>
+    finishVideoSlides(await (f.dir ? api.folderImages(f.dir, o.recursive, !o.copy) : api.addImages((o.recursive ? f.paths : f.topPaths ?? f.paths) ?? [], false)));
   const createShowFromFolder = async (f: FolderPick, o: FolderImportOptions, name: string) => {
     const imgs = await folderSlides(f, o);
     if (!imgs.length) return false;
@@ -175,9 +177,10 @@ export default function PicturesPanel({ active }: { active: boolean }) {
   };
   const addImages = async () => {
     if (!current) return;
-    const paths = await pickFiles(boot.desktop, t('Select Images to Open'), [imageFilter], true);
+    const paths = await pickFiles(boot.desktop, t('Select Images or Videos to Open'), [imageAndVideoFilter], true);
     if (!paths.length) return;
-    const added = await api.addImages(paths);
+    const added = await finishVideoSlides(await api.addImages(paths));
+    if (!added.length) return;
     const next = [...slides, ...added];
     await saveSlides(next, added.map((_, i) => slides.length + i));
     anchor.current = slides.length;
@@ -445,6 +448,7 @@ export default function PicturesPanel({ active }: { active: boolean }) {
                 title={s.name}
               >
                 <img src={slideURL(s, 'small')} alt={s.name} draggable={false} />
+                {s.video && <svg className="video-badge" viewBox="0 0 24 24" aria-label={t('Video')}><path d="M7 4v16l13 -8z" /></svg>}
                 <div className="thumb-actions">
                   <button title={t('Delete')} aria-label={t('Delete')} onClick={(e) => { e.stopPropagation(); removePhotos(picked.includes(i) && picked.length > 1 ? picked : [i]); }}><TrashIcon /></button>
                 </div>

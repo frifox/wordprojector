@@ -4,7 +4,8 @@ import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { t } from '../i18n';
 import type { Slide, SlideShowFull } from '../lib/types';
-import { pickFiles, imageFilter } from '../lib/files';
+import { pickFiles, imageAndVideoFilter } from '../lib/files';
+import { finishVideoSlides } from '../lib/video';
 import { slideURL } from '../panels/PicturesPanel';
 
 export default function SlideShowEditor({ slideshow, onClose }: { slideshow?: SlideShowFull; onClose: () => void }) {
@@ -17,9 +18,9 @@ export default function SlideShowEditor({ slideshow, onClose }: { slideshow?: Sl
   const requestClose = useDiscardGuard(JSON.stringify([name, info, slides]) !== baseline.current, onClose, () => save());
   const cur = slides[idx];
   const add = async () => {
-    const paths = await pickFiles(boot.desktop, t('Select Images to Open'), [imageFilter], true);
+    const paths = await pickFiles(boot.desktop, t('Select Images or Videos to Open'), [imageAndVideoFilter], true);
     if (!paths.length) return;
-    const added = await api.addImages(paths);
+    const added = await finishVideoSlides(await api.addImages(paths));
     setSlides((s) => [...s, ...added]);
   };
   const move = (d: number) => {

@@ -1078,5 +1078,14 @@
 "Word Projector closes and removes what you chose.": "Word Projector se zavře a odstraní, co jste vybrali.",
 "This is a portable copy: its data is next to the program.": "Toto je přenosná kopie: její data jsou vedle programu.",
 "This is not the Word Projector app.": "Toto není aplikace Word Projector.",
-"Install Word Projector?": "Nainstalovat Word Projector?"
+"Install Word Projector?": "Nainstalovat Word Projector?",
+"Videos": "Videa",
+"Images and Videos": "Obrázky a videa",
+"Select images or videos for the wallpaper": "Vyberte obrázky nebo videa pro pozadí",
+"No images or videos yet. Use Add to choose some.": "Zatím žádné obrázky ani videa. Vyberte je tlačítkem Přidat.",
+"Select Images or Videos to Open": "Vyberte obrázky nebo videa k otevření",
+"Video": "Video",
+"This computer cannot play this video.": "Tento počítač nedokáže toto video přehrát.",
+"These videos cannot be played on this computer": "Tato videa nelze na tomto počítači přehrát",
+"This computer has no codec for them. Another format, such as MP4 (H.264), usually works.": "Tento počítač pro ně nemá kodek. Jiný formát, například MP4 (H.264), obvykle funguje."
 }

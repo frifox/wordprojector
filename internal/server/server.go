@@ -60,6 +60,7 @@ func New(e *live.Engine, d desktop.Desktop, dataDir string) *Server {
 	}
 	s := &Server{Engine: e, Desktop: d, DataDir: dataDir, Importer: &modules.Importer{DB: e.DB}}
 	s.hub = newHub()
+	_ = os.RemoveAll(filepath.Join(os.TempDir(), "wordprojector-undo")) // the copies kept for undo do not outlive the program
 	s.jobs = &jobs{}
 	s.upd = newUpdateState(Version, Commit)
 	e.Broadcast = s.hub.broadcast

@@ -9,7 +9,7 @@ import SlideView from './SlideView';
  */
 export const REF_H = 1080;
 
-export default function ScaledSlide({ slide, width, height }: { slide: RenderSlide; width: number; height: number }) {
+export default function ScaledSlide({ slide, width, height, hollow, still }: { slide: RenderSlide; width: number; height: number; hollow?: boolean; still?: boolean }) {
   if (width <= 0 || height <= 0) return null;
   const scale = height / REF_H;
   const refW = Math.round(width / scale);
@@ -18,7 +18,7 @@ export default function ScaledSlide({ slide, width, height }: { slide: RenderSli
       {/* zoom, not transform: the text is drawn at its real size, so it looks the same while a fade (which makes the
           browser draw the layer on its own, then magnify that picture) is running and after it */}
       <div style={{ position: 'absolute', left: 0, top: 0, width: refW, height: REF_H, zoom: scale }}>
-        <SlideView slide={slide} width={refW} height={REF_H} />
+        <SlideView slide={slide} width={refW} height={REF_H} hollow={hollow} still={still} />
       </div>
     </div>
   );

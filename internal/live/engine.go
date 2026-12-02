@@ -267,6 +267,25 @@ func (e *Engine) TempImage(key, size string) ([]byte, bool) {
 	return img.Full, true
 }
 
+// SetTempPoster replaces the pictures of a video slide that is not saved yet with ones made from a frame of the video
+// (JPEG bytes the page took from it). The file the video is copied from and what else is kept stays.
+func (e *Engine) SetTempPoster(key string, frame []byte) error {
+	img, err := slides.DecodeBytes(frame)
+	if err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	old, ok := e.tmpImages[key]
+	if !ok {
+		return fmt.Errorf("no such slide")
+	}
+	fresh := slides.Prepare(img, e.Settings.Slides)
+	fresh.VideoSrc, fresh.VideoMoved = old.VideoSrc, old.VideoMoved
+	e.tmpImages[key] = fresh
+	return nil
+}
+
 // TempImages returns all temp images (used when saving a slide show).
 func (e *Engine) TempImages() map[string]*slides.Images {
 	e.mu.Lock()
@@ -520,6 +539,14 @@ func (e *Engine) ShowSlideshow(ss slides.ShowWithSlides, row int) {
 		}
 		items[i] = Item{Text: sl.Name, Image: small}
 		pics[i] = PictureSlide{URL: full, Width: sl.Width, Height: sl.Height}
+		if slides.IsVideoSlide(sl.Path) { // a video plays from its file (a show not saved yet: from where it lies)
+			pics[i].Video, pics[i].Width, pics[i].Height = true, 0, 0
+			if sl.ID > 0 {
+				pics[i].URL = fmt.Sprintf("/api/slides/%d/video", sl.ID)
+			} else {
+				pics[i].URL = "/api/media/file?path=" + url.QueryEscape(sl.Path)
+			}
+		}
 	}
 	e.mu.Lock()
 	e.curPics = pics
@@ -1034,13 +1061,21 @@ func (e *Engine) recompute() {
 	}
 }
 
+// themeImage is the picture (or the video, played in a loop) the theme has for the idle screen.
+func themeImage(themeID int64, p theme.Passive, ver int64, fit string) Background {
+	if p.Video {
+		return Background{Type: "video", URL: fmt.Sprintf("/api/theme-images/%d?v=%d", p.ImageID, ver), Fit: fit}
+	}
+	return Background{Type: "image", URL: fmt.Sprintf("/api/bg/theme/passive/1?theme=%d&v=%d&i=%d", themeID, ver, p.ImageID), Fit: fit}
+}
+
 // passiveBackground is the background shown when nothing is projected: the picture the theme has chosen for it,
 // else black.
 func (e *Engine) passiveBackground(d int) Background {
 	p := e.Theme.Passive
 	if p.UseBackground && p.ImageID > 0 {
 		fit := map[int]string{0: "fill", 1: "cover", 2: "contain"}[p.BackgroundFit]
-		return Background{Type: "image", URL: fmt.Sprintf("/api/bg/theme/passive/1?theme=%d&v=%d&i=%d", e.Theme.ID, e.bgVer, p.ImageID), Fit: fit}
+		return themeImage(e.Theme.ID, p, e.bgVer, fit)
 	}
 	return Background{Type: "color", Color: "#000000"}
 }
@@ -1063,7 +1098,8 @@ func (e *Engine) themeBackground(th theme.Theme) Background {
 	if bg.Clear > 0 {
 		if p := th.Passive; p.UseBackground && p.ImageID > 0 {
 			fit := map[int]string{0: "fill", 1: "cover", 2: "contain"}[p.BackgroundFit]
-			bg.Under = &Background{Type: "image", URL: fmt.Sprintf("/api/bg/theme/passive/1?theme=%d&v=%d&i=%d", th.ID, e.bgVer, p.ImageID), Fit: fit}
+			u := themeImage(th.ID, p, e.bgVer, fit)
+			bg.Under = &u
 		}
 	}
 	return bg

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Slide } from '../lib/types';
 import { t } from '../i18n';
+import LoopVideo from '../projector/LoopVideo';
 
 function sizeText(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -9,9 +10,11 @@ function sizeText(bytes: number): string {
 }
 
 /** Full window view of one photo with a thumbnail strip: arrows move, Space or Esc close. */
-export default function PhotoViewer({ slides, index, url, onIndex, onClose, onUse }: {
-  slides: Slide[]; index: number; url: (s: Slide, size: 'full' | 'small' | 'prev') => string;
+export default function PhotoViewer({ slides, index, url, onIndex, onClose, onUse, videoThumbs }: {
+  slides: Slide[]; index: number; url: (s: Slide, size: 'full' | 'small' | 'prev' | 'video') => string;
   onIndex: (i: number) => void; onClose: () => void;
+  /** the thumbnail of a video slide is a frame of the video itself (it has no picture of its own) */
+  videoThumbs?: boolean;
   /** adds a "Use This" button at the bottom right: it takes the picture on view and closes the viewer */
   onUse?: (i: number) => void;
 }) {
@@ -51,8 +54,9 @@ export default function PhotoViewer({ slides, index, url, onIndex, onClose, onUs
   const cur = slides[index];
   // the resolution comes from the picture once it is loaded, the size of the file from the server's answer about it
   const [natural, setNatural] = useState<{ id: string; w: number; h: number } | null>(null);
+  const [broken, setBroken] = useState<string | null>(null); // the video this computer cannot play
   const [bytes, setBytes] = useState<{ id: string; n: number } | null>(null);
-  const curUrl = cur ? url(cur, 'full') : '';
+  const curUrl = cur ? url(cur, cur.video ? 'video' : 'full') : '';
   useEffect(() => {
     if (!curUrl) return;
     let live = true;
@@ -79,14 +83,24 @@ export default function PhotoViewer({ slides, index, url, onIndex, onClose, onUs
         <button title={t('Close')} aria-label={t('Close')} onClick={onClose}>✕</button>
       </div>
       <div className="pv-main" onClick={onClose}>
-        <img src={curUrl} alt={cur.name} draggable={false} onClick={(e) => e.stopPropagation()}
-          onLoad={(e) => setNatural({ id: curUrl, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+        {cur.video ? (
+          broken === curUrl
+            ? <div className="muted" style={{ padding: 24, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>{t('This computer cannot play this video.')}</div>
+            : <video key={curUrl} src={curUrl} controls autoPlay loop muted playsInline onClick={(e) => e.stopPropagation()}
+                onError={() => setBroken(curUrl)}
+                onLoadedMetadata={(e) => setNatural({ id: curUrl, w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })} />
+        ) : (
+          <img src={curUrl} alt={cur.name} draggable={false} onClick={(e) => e.stopPropagation()}
+            onLoad={(e) => setNatural({ id: curUrl, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+        )}
       </div>
       <div className="pv-bottom">
         <div className="pv-strip" ref={strip}>
           {slides.map((s, i) => (
             <div key={s.id || s.temp} className={`pv-thumb ${i === index ? 'sel' : ''}`} onClick={() => onIndex(i)} title={s.name}>
-              <img src={url(s, 'small')} alt={s.name} draggable={false} />
+              {s.video && videoThumbs
+                ? <div style={{ position: 'relative', width: '100%', height: '100%' }}><LoopVideo url={url(s, 'video')} fit="contain" still /></div>
+                : <img src={url(s, 'small')} alt={s.name} draggable={false} />}
             </div>
           ))}
         </div>

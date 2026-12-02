@@ -38,6 +38,9 @@ program for a portable copy.
 
 * One screen: the presentation covers it when something is shown. With more
   screens, each can show its own projector window.
+* A theme's background (**Edit → Themes → Background**) and the slides of a slide show can be video files as well as pictures. They play over
+  and over, without sound. The window plays what the computer can play, so the formats depend on the system (Windows plays most,
+  Matroska `.mkv` files with H.264 video included); a video that cannot be played is not added, and you are told.
 * Any browser can be a display or a remote: turn on **Settings → Remote → Enable Public Access** and open `http://<computer>:<port>/`.
 * Run without windows, as a web server only:
   `WordProjector --headless --listen 0.0.0.0:8777`.

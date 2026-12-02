@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"database/sql"
 	"image"
+	"image/color"
 	"image/jpeg"
 	_ "image/gif"
 	_ "image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,6 +24,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"wordprojector/internal/db"
+	"wordprojector/internal/media"
 )
 
 // Settings mirrors SlideShowSettings ("pix" settings group).
@@ -57,9 +60,15 @@ type Slide struct {
 	// Linked slides show the picture where it is on disk (Path): only the small thumbnails are kept. The others
 	// hold a copy of it.
 	Linked bool `json:"linked,omitempty"`
-	Width  int `json:"width"`
-	Height int `json:"height"`
+	// Video is true for a video file (its extension says so): it is played, over and over, when the slide is shown. The
+	// pictures of the slide are then only a frame of it, for the lists.
+	Video  bool `json:"video,omitempty"`
+	Width  int  `json:"width"`
+	Height int  `json:"height"`
 }
+
+// IsVideoSlide says whether a slide is a video, by the file it came from.
+func IsVideoSlide(path string) bool { return media.IsVideo(path) }
 
 // ShowWithSlides is a full slide show.
 type ShowWithSlides struct {
@@ -71,6 +80,10 @@ type ShowWithSlides struct {
 type Images struct {
 	Full, Small, Preview []byte
 	Width, Height        int
+	// VideoSrc is the file a video slide is copied from when the show is saved (the slide's own Path when empty); a
+	// VideoMoved file is a copy made for this (a removed slide kept for undo): it is deleted once it has been used.
+	VideoSrc   string
+	VideoMoved bool
 }
 
 // Repo is the slide show repository.
@@ -90,6 +103,11 @@ func (r *Repo) filePath(file, size string) string {
 		return filepath.Join(r.Dir, file+"_p.jpg")
 	}
 	return filepath.Join(r.Dir, file+".jpg")
+}
+
+// videoPath is where the copy of a video slide lies: <file><extension of the original>.
+func (r *Repo) videoPath(file, original string) string {
+	return filepath.Join(r.Dir, file+strings.ToLower(filepath.Ext(original)))
 }
 
 func (r *Repo) writeFiles(file string, img *Images, linked bool) error {
@@ -117,6 +135,32 @@ func (r *Repo) removeFiles(file string) {
 	for _, sz := range []string{"full", "small", "prev"} {
 		_ = os.Remove(r.filePath(file, sz))
 	}
+	// the copy of a video: <file>.<its extension>
+	if videos, _ := filepath.Glob(filepath.Join(r.Dir, file+".*")); len(videos) > 0 {
+		for _, v := range videos {
+			if media.IsVideo(v) {
+				_ = os.Remove(v)
+			}
+		}
+	}
+}
+
+// copyVideo makes the copy of a video slide that the slide show keeps.
+func (r *Repo) copyVideo(file, original, from string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(r.videoPath(file, original))
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func (r *Repo) List() ([]Show, error) {
@@ -162,7 +206,10 @@ func (r *Repo) Get(id int64) (ShowWithSlides, error) {
 			return s, err
 		}
 		sl.Order, sl.Name, sl.Path, sl.Linked = int(ord.Int64), name.String, path.String, linked != 0
-		if sl.Linked {
+		sl.Video = IsVideoSlide(sl.Path)
+		if sl.Video {
+			// a video has no size of its own here: it fills the screen as the settings say
+		} else if sl.Linked {
 			// the size of the picture where it lies (nothing when it has been moved away)
 			if f, err := os.Open(sl.Path); err == nil {
 				if cfg, _, err := image.DecodeConfig(f); err == nil {
@@ -203,13 +250,31 @@ func (r *Repo) Image(id int64, size string) ([]byte, error) {
 	if err != nil {
 		return b, err
 	}
-	if linked != 0 && size != "small" && size != "prev" {
+	if linked != 0 && size != "small" && size != "prev" && !IsVideoSlide(path) {
 		return readLinked(path)
 	}
 	if file != "" {
 		return os.ReadFile(r.filePath(file, size))
 	}
 	return b, nil
+}
+
+// VideoFile is the file of a video slide: where it lies (linked slides), else the copy the slide show keeps. ok is false
+// when the slide is not a video or the file is gone.
+func (r *Repo) VideoFile(id int64) (path string, ok bool) {
+	var file, p string
+	var linked int
+	if err := r.DB.QueryRow("SELECT COALESCE(file,''), COALESCE(path,''), COALESCE(linked,0) FROM Slides WHERE id = ?", id).Scan(&file, &p, &linked); err != nil || !IsVideoSlide(p) {
+		return "", false
+	}
+	cand := p
+	if linked == 0 && file != "" && r.Dir != "" {
+		cand = r.videoPath(file, p)
+	}
+	if _, err := os.Stat(cand); err != nil {
+		return "", false
+	}
+	return cand, true
 }
 
 // readLinked is the picture at path as the browser can show it: as it is when it is in a format every browser reads,
@@ -234,7 +299,7 @@ func readLinked(path string) ([]byte, error) {
 // newImages keyed by Temp. Slides missing from the list are deleted.
 func (r *Repo) Save(s ShowWithSlides, newImages map[string]*Images) (int64, error) {
 	id := s.ID
-	var written, gone []string // files created by this save / files of removed slides
+	var written, gone, moved []string // files created by this save / files of removed slides / copies used up by this save
 	err := r.DB.Tx(func(tx *sql.Tx) error {
 		if id == 0 {
 			res, err := tx.Exec("INSERT INTO SlideShows (name, info, created) VALUES (?,?,?)", s.Name, s.Info, time.Now().Format("2006-01-02"))
@@ -278,8 +343,22 @@ func (r *Repo) Save(s ShowWithSlides, newImages map[string]*Images) (int64, erro
 			if r.Dir != "" {
 				file := strconv.FormatInt(nid, 10)
 				written = append(written, file)
-				if err := r.writeFiles(file, img, sl.Linked); err != nil {
+				video := IsVideoSlide(sl.Path)
+				// a linked picture stays where it is; so does a linked video, but its frame (the "full" picture) is kept
+				if err := r.writeFiles(file, img, sl.Linked && !video); err != nil {
 					return err
+				}
+				if video && !sl.Linked {
+					from := img.VideoSrc
+					if from == "" {
+						from = sl.Path
+					}
+					if err := r.copyVideo(file, sl.Path, from); err != nil {
+						return err
+					}
+					if img.VideoMoved {
+						moved = append(moved, from)
+					}
 				}
 				if _, err := tx.Exec("UPDATE Slides SET file = ? WHERE id = ?", file, nid); err != nil {
 					return err
@@ -322,6 +401,9 @@ func (r *Repo) Save(s ShowWithSlides, newImages map[string]*Images) (int64, erro
 	}
 	for _, f := range gone {
 		r.removeFiles(f)
+	}
+	for _, f := range moved {
+		_ = os.Remove(f)
 	}
 	return id, nil
 }
@@ -425,6 +507,38 @@ func Prepare(img image.Image, sets Settings) *Images {
 	out.Preview = EncodeJPEG(Scale(img, 400, 400))
 	out.Small = EncodeJPEG(Scale(img, 100, 100))
 	return out
+}
+
+// VideoPoster is the picture a video slide has until a frame of the video is available: a dark picture with a play sign.
+func VideoPoster() image.Image {
+	const w, h = 640, 360
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	bg := color.RGBA{R: 28, G: 28, B: 34, A: 255}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetRGBA(x, y, bg)
+		}
+	}
+	// the sign: a triangle pointing right, inside a ring
+	cx, cy, r := float64(w)/2, float64(h)/2, 70.0
+	white := color.RGBA{R: 235, G: 235, B: 240, A: 255}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			dx, dy := float64(x)-cx, float64(y)-cy
+			d2 := dx*dx + dy*dy
+			if d2 <= r*r && d2 >= (r-6)*(r-6) {
+				img.SetRGBA(x, y, white)
+			}
+			// triangle with corners at (-22,-34), (-22,34), (36,0) from the middle
+			if dx >= -22 && dx <= 36 {
+				half := 34 * (36 - dx) / 58
+				if dy >= -half && dy <= half {
+					img.SetRGBA(x, y, white)
+				}
+			}
+		}
+	}
+	return img
 }
 
 // SupportedExt lists image extensions accepted by the file dialogs.

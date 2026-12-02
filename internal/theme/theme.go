@@ -49,6 +49,8 @@ type Passive struct {
 	UseBackground bool `json:"useBackground"`
 	// ImageID is the picture of the pool that is used (0: none).
 	ImageID int64 `json:"imageId"`
+	// Video is true when that entry is a video: it is played, looped, behind the slides.
+	Video bool `json:"video,omitempty"`
 }
 
 // Bible is the bible slide configuration.
@@ -228,6 +230,7 @@ func (r *Repo) loadPassive(id int64, p *Passive) {
 		p.UseBackground = qt.ParseBool(useBack)
 	}
 	p.ImageID = r.selectedImage(id)
+	p.Video = r.IsVideo(p.ImageID)
 }
 
 // selectedImage is the picture of the idle screen the theme uses now (0: none).

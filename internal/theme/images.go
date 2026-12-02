@@ -1,15 +1,74 @@
 package theme
 
 import (
+	"bytes"
 	"database/sql"
+	"errors"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+
+	"wordprojector/internal/media"
 )
 
-func (r *Repo) filePath(file string) string { return filepath.Join(r.Dir, file+".jpg") }
+// filePath is where a list entry's file lies: a picture is <id>.jpg, a video keeps its own extension (<id>.mp4).
+func (r *Repo) filePath(file string) string {
+	if filepath.Ext(file) != "" {
+		return filepath.Join(r.Dir, file)
+	}
+	return filepath.Join(r.Dir, file+".jpg")
+}
+
+// isVideoFile says whether the file of a list entry is a video.
+func isVideoFile(file string) bool { return media.IsVideo(file) }
+
+// fileOf is the file of a list entry ("" when its picture is in the database).
+func (r *Repo) fileOf(imgID int64) string {
+	var file string
+	_ = r.DB.QueryRow("SELECT COALESCE(file,'') FROM ThemeBackgrounds WHERE id=?", imgID).Scan(&file)
+	return file
+}
+
+// IsVideo says whether a list entry is a video.
+func (r *Repo) IsVideo(imgID int64) bool { return imgID > 0 && isVideoFile(r.fileOf(imgID)) }
+
+// ImageFile is the file of a list entry and whether it is a video; "" when the entry's picture is in the database.
+func (r *Repo) ImageFile(imgID int64) (path string, video bool) {
+	file := r.fileOf(imgID)
+	if file == "" || r.Dir == "" {
+		return "", false
+	}
+	return r.filePath(file), isVideoFile(file)
+}
+
+var (
+	placeholderOnce sync.Once
+	placeholderJPEG []byte
+)
+
+// videoPlaceholder is the little picture kept in the single-image column for a video (that column is how a theme says it
+// has a picture; the video itself is a file).
+func videoPlaceholder() []byte {
+	placeholderOnce.Do(func() {
+		img := image.NewRGBA(image.Rect(0, 0, 32, 18))
+		for y := 0; y < 18; y++ {
+			for x := 0; x < 32; x++ {
+				img.Set(x, y, color.RGBA{R: 24, G: 24, B: 28, A: 255})
+			}
+		}
+		var buf bytes.Buffer
+		_ = jpeg.Encode(&buf, img, nil)
+		placeholderJPEG = buf.Bytes()
+	})
+	return placeholderJPEG
+}
 
 func (r *Repo) removeFile(file string) {
 	if r.Dir != "" && file != "" {
@@ -81,6 +140,8 @@ type Image struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
 	Selected bool   `json:"selected"`
+	// Video is true for a video file (it is played, looped, instead of shown).
+	Video bool `json:"video,omitempty"`
 }
 
 func (r *Repo) kindOK(kind string) (string, bool) {
@@ -107,7 +168,7 @@ func (r *Repo) Images(id int64, kind string, disp int) ([]Image, error) {
 			}
 		}
 	}
-	rows, err := r.DB.Query("SELECT id, name, selected FROM ThemeBackgrounds WHERE theme_id=? AND kind=? AND disp=? ORDER BY id", id, k, disp)
+	rows, err := r.DB.Query("SELECT id, name, selected, COALESCE(file,'') FROM ThemeBackgrounds WHERE theme_id=? AND kind=? AND disp=? ORDER BY id", id, k, disp)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +178,11 @@ func (r *Repo) Images(id int64, kind string, disp int) ([]Image, error) {
 		var im Image
 		var name sql.NullString
 		var sel int
-		if err := rows.Scan(&im.ID, &name, &sel); err != nil {
+		var file string
+		if err := rows.Scan(&im.ID, &name, &sel, &file); err != nil {
 			return nil, err
 		}
-		im.Name, im.Selected = name.String, sel != 0
+		im.Name, im.Selected, im.Video = name.String, sel != 0, isVideoFile(file)
 		out = append(out, im)
 	}
 	return out, rows.Err()
@@ -146,6 +208,78 @@ func (r *Repo) AddImage(id int64, kind string, disp int, name string, jpeg []byt
 	return imgID, nil
 }
 
+// AddVideo adds a video file to the list: a copy of it is kept in Dir. The first entry of a list is selected right away.
+func (r *Repo) AddVideo(id int64, kind string, disp int, name, src string) (int64, error) {
+	f, err := os.Open(src)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	return r.AddVideoFrom(id, kind, disp, name, filepath.Ext(src), f)
+}
+
+// AddVideoFrom is AddVideo with the bytes of the video from a reader; ext is its extension (".mp4").
+func (r *Repo) AddVideoFrom(id int64, kind string, disp int, name, ext string, src io.Reader) (int64, error) {
+	k, ok := r.kindOK(kind)
+	if !ok {
+		return 0, errUnknownKind(kind)
+	}
+	existing, err := r.Images(id, k, disp)
+	if err != nil {
+		return 0, err
+	}
+	imgID, err := r.insertVideo(id, k, disp, name, ext, src, 0)
+	if err != nil {
+		return 0, err
+	}
+	if len(existing) == 0 {
+		return imgID, r.SelectImage(id, k, disp, imgID)
+	}
+	return imgID, nil
+}
+
+// insertVideo adds a list entry and keeps the video as a file (<id><ext>) in Dir.
+func (r *Repo) insertVideo(id int64, k string, disp int, name, ext string, src io.Reader, selected int) (int64, error) {
+	ext = strings.ToLower(ext)
+	if !media.IsVideo("x" + ext) {
+		return 0, errors.New("this is not a video file")
+	}
+	if r.Dir == "" {
+		return 0, errors.New("videos are kept as files, and no folder is set")
+	}
+	res, err := r.DB.Exec("INSERT INTO ThemeBackgrounds (theme_id, kind, disp, name, selected) VALUES (?,?,?,?,?)", id, k, disp, name, selected)
+	if err != nil {
+		return 0, err
+	}
+	imgID, _ := res.LastInsertId()
+	file := strconv.FormatInt(imgID, 10) + ext
+	undo := func() {
+		_, _ = r.DB.Exec("DELETE FROM ThemeBackgrounds WHERE id=?", imgID)
+		_ = os.Remove(r.filePath(file))
+	}
+	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
+		undo()
+		return 0, err
+	}
+	out, err := os.Create(r.filePath(file))
+	if err != nil {
+		undo()
+		return 0, err
+	}
+	_, err = io.Copy(out, src)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		_, err = r.DB.Exec("UPDATE ThemeBackgrounds SET file=? WHERE id=?", file, imgID)
+	}
+	if err != nil {
+		undo()
+		return 0, err
+	}
+	return imgID, nil
+}
+
 // SelectImage makes an image the one the slides use.
 func (r *Repo) SelectImage(id int64, kind string, disp int, imgID int64) error {
 	k, ok := r.kindOK(kind)
@@ -153,12 +287,18 @@ func (r *Repo) SelectImage(id int64, kind string, disp int, imgID int64) error {
 		return errUnknownKind(kind)
 	}
 	var name sql.NullString
-	if err := r.DB.QueryRow("SELECT name FROM ThemeBackgrounds WHERE id=? AND theme_id=? AND kind=? AND disp=?", imgID, id, k, disp).Scan(&name); err != nil {
+	var file string
+	if err := r.DB.QueryRow("SELECT name, COALESCE(file,'') FROM ThemeBackgrounds WHERE id=? AND theme_id=? AND kind=? AND disp=?", imgID, id, k, disp).Scan(&name, &file); err != nil {
 		return err
 	}
-	data, err := r.ImageData(imgID)
-	if err != nil {
-		return err
+	var data []byte
+	if isVideoFile(file) {
+		data = videoPlaceholder() // the video is played from its file
+	} else {
+		var err error
+		if data, err = r.ImageData(imgID); err != nil {
+			return err
+		}
 	}
 	if _, err := r.DB.Exec("UPDATE ThemeBackgrounds SET selected = (id = ?) WHERE theme_id=? AND kind=? AND disp=?", imgID, id, k, disp); err != nil {
 		return err
@@ -294,6 +434,18 @@ func (r *Repo) duplicate(id int64, name string, kinds []string) (int64, error) {
 	rows.Close()
 	for _, e := range list {
 		if !slices.Contains(kinds, e.kind) {
+			continue
+		}
+		if path, video := r.ImageFile(e.id); video {
+			f, err := os.Open(path)
+			if err != nil {
+				continue
+			}
+			_, err = r.insertVideo(newID, e.kind, e.disp, e.name, filepath.Ext(path), f, e.sel)
+			f.Close()
+			if err != nil {
+				return newID, err
+			}
 			continue
 		}
 		data, err := r.ImageData(e.id)

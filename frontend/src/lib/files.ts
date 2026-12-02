@@ -11,6 +11,9 @@ export interface FileFilter {
  * Picks files using the native dialog in desktop mode, or a browser file
  * input otherwise (the files are uploaded and server paths returned).
  */
+/** Whether a file name is a video file, by its extension. */
+export const isVideoName = (name: string) => VIDEO_PATTERN.split(';').some((p) => name.toLowerCase().endsWith(p.slice(1)));
+
 export function pickFiles(desktop: boolean, title: string, filters: FileFilter[], multiple: boolean): Promise<string[]> {
   if (pickerActive()) return Promise.resolve([]); // one dialog at a time
   return trackPicker(pickFilesNow(desktop, title, filters, multiple));
@@ -110,6 +113,10 @@ export function downloadURL(url: string) {
 
 // the names are looked up when the dialog opens, in the language chosen then
 export const imageFilter: FileFilter = { get name() { return t('Images'); }, pattern: '*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp;*.tif;*.tiff' };
+// every video extension the program lists (see internal/media): the computer plays what its own codecs can
+const VIDEO_PATTERN = '*.mp4;*.m4v;*.mov;*.webm;*.mkv;*.avi;*.wmv;*.asf;*.flv;*.f4v;*.mpg;*.mpeg;*.mpe;*.m2v;*.ts;*.mts;*.m2ts;*.vob;*.ogv;*.3gp;*.3g2;*.divx;*.qt';
+export const videoFilter: FileFilter = { get name() { return t('Videos'); }, pattern: VIDEO_PATTERN };
+export const imageAndVideoFilter: FileFilter = { get name() { return t('Images and Videos'); }, pattern: `${imageFilter.pattern};${VIDEO_PATTERN}` };
 export const mediaFilter: FileFilter = {
   get name() { return t('Media Files'); },
   pattern: '*.mp3;*.aac;*.ogg;*.oga;*.wma;*.wav;*.m4a;*.flac;*.wmv;*.avi;*.mkv;*.flv;*.mp4;*.mpg;*.mpeg;*.mov;*.ogv;*.ts;*.webm;*.m4v',

@@ -113,6 +113,8 @@ export interface Slide {
   /** the picture is shown from where it lies on disk (path); only thumbnails are kept */
   linked?: boolean;
   temp?: string;
+  /** a video file: played in a loop when the slide is shown */
+  video?: boolean;
   width: number;
   height: number;
 }
@@ -149,6 +151,8 @@ export interface PassiveSettings {
   useBackground: boolean;
   /** the picture of the theme's own pool shown when nothing is projected, 0 for none */
   imageId: number;
+  /** that entry is a video */
+  video?: boolean;
 }
 
 export interface BibleSettings extends TextSettings {
@@ -325,10 +329,12 @@ export interface ThemeImage {
   id: number;
   name: string;
   selected: boolean;
+  /** a video file: played in a loop, not shown */
+  video?: boolean;
 }
 
 export interface Background {
-  type: 'color' | 'image';
+  type: 'color' | 'image' | 'video';
   color?: string;
   url?: string;
   /** how an image fills the screen: cover, contain or fill (stretch, the default) */
@@ -413,6 +419,8 @@ export interface PictureSlide {
   height: number;
   expandSmall: boolean;
   fitType: number;
+  /** a video file: played in a loop */
+  video?: boolean;
 }
 
 export interface VideoSlide {

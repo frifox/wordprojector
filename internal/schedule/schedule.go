@@ -378,6 +378,7 @@ func (s *Schedule) Open(path string) error {
 						// Slides from a file are referenced by temp key, even if the
 						// id matches something in the local database.
 						sl.Name, sl.Path, sl.Order = sname.String, spath.String, int(order.Int64)
+						sl.Video = slides.IsVideoSlide(sl.Path)
 						sl.Temp = newKey()
 						s.Blobs[sl.Temp+":full"], s.Blobs[sl.Temp+":small"], s.Blobs[sl.Temp+":prev"] = full, small, prev
 						if img, err := slides.DecodeBytes(full); err == nil {

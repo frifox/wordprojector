@@ -601,6 +601,18 @@ fieldset.group {
   justify-content: center;
   background: #111;
 }
+.thumb-list .thumb .video-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  fill: #fff;
+  pointer-events: none;
+}
 .thumb-list .thumb img {
   max-width: 100px;
   max-height: 100px;
@@ -1385,7 +1397,8 @@ button.screen-tile.on {
   justify-content: center;
   padding: 0 10px;
 }
-.photo-viewer .pv-main img {
+.photo-viewer .pv-main img,
+.photo-viewer .pv-main video {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;

@@ -1068,5 +1068,14 @@
 "Word Projector closes and removes what you chose.": "Word Projector wird beendet und entfernt, was Sie gewählt haben.",
 "This is a portable copy: its data is next to the program.": "Dies ist eine portable Kopie: Ihre Daten liegen neben dem Programm.",
 "This is not the Word Projector app.": "Dies ist nicht die Word-Projector-App.",
-"Install Word Projector?": "Word Projector installieren?"
+"Install Word Projector?": "Word Projector installieren?",
+"Videos": "Videos",
+"Images and Videos": "Bilder und Videos",
+"Select images or videos for the wallpaper": "Bilder oder Videos für den Hintergrund auswählen",
+"No images or videos yet. Use Add to choose some.": "Noch keine Bilder oder Videos. Mit „Hinzufügen“ wählen Sie welche aus.",
+"Select Images or Videos to Open": "Bilder oder Videos zum Öffnen auswählen",
+"Video": "Video",
+"This computer cannot play this video.": "Dieser Computer kann dieses Video nicht abspielen.",
+"These videos cannot be played on this computer": "Diese Videos können auf diesem Computer nicht abgespielt werden",
+"This computer has no codec for them. Another format, such as MP4 (H.264), usually works.": "Dieser Computer hat keinen Codec dafür. Ein anderes Format, etwa MP4 (H.264), funktioniert meist."
 }

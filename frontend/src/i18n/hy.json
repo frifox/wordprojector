@@ -900,5 +900,14 @@
 "Word Projector closes and removes what you chose.": "Word Projector-ը կփակվի և կհեռացնի ձեր ընտրածը։",
 "This is a portable copy: its data is next to the program.": "Սա շարժական օրինակ է․ նրա տվյալները ծրագրի կողքին են։",
 "This is not the Word Projector app.": "Սա Word Projector ծրագիրը չէ։",
-"Install Word Projector?": "Տեղադրե՞լ Word Projector-ը։"
+"Install Word Projector?": "Տեղադրե՞լ Word Projector-ը։",
+"Videos": "Տեսանյութեր",
+"Images and Videos": "Պատկերներ և տեսանյութեր",
+"Select images or videos for the wallpaper": "Ընտրեք պատկերներ կամ տեսանյութեր ֆոնի համար",
+"No images or videos yet. Use Add to choose some.": "Դեռ պատկերներ կամ տեսանյութեր չկան։ Ընտրեք «Ավելացնել» կոճակով։",
+"Select Images or Videos to Open": "Ընտրեք պատկերներ կամ տեսանյութեր",
+"Video": "Տեսանյութ",
+"This computer cannot play this video.": "Այս համակարգիչը չի կարող նվագարկել այս տեսանյութը։",
+"These videos cannot be played on this computer": "Այս տեսանյութերը հնարավոր չէ նվագարկել այս համակարգչում",
+"This computer has no codec for them. Another format, such as MP4 (H.264), usually works.": "Այս համակարգչում դրանց համար կոդեկ չկա։ Մեկ այլ ձևաչափ, օրինակ MP4 (H.264), սովորաբար աշխատում է։"
 }

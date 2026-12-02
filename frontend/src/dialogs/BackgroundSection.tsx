@@ -5,11 +5,12 @@ import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { t } from '../i18n';
 import type { PassiveSettings, Slide, ThemeImage } from '../lib/types';
-import { pickFiles, imageFilter } from '../lib/files';
+import { pickFiles, imageAndVideoFilter } from '../lib/files';
+import LoopVideo from '../projector/LoopVideo';
 import PhotoViewer from '../components/PhotoViewer';
 
 /** One image in the collection. While the picture is still being added or loaded it shows a spinner instead. */
-function BgTile({ src, name, selected, aspect, onChoose, onRemove, onRename }: { src: string | null; name: string; selected: boolean; aspect: number; onChoose?: () => void; onRemove?: () => void; onRename?: (name: string) => void }) {
+function BgTile({ src, video, name, selected, aspect, onChoose, onRemove, onRename }: { src: string | null; video?: boolean; name: string; selected: boolean; aspect: number; onChoose?: () => void; onRemove?: () => void; onRename?: (name: string) => void }) {
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<string | null>(null); // the new name while it is being typed
   const finishRename = (save: boolean) => {
@@ -22,9 +23,16 @@ function BgTile({ src, name, selected, aspect, onChoose, onRemove, onRename }: {
     <div style={{ position: 'relative' }} className="bg-tile">
       <button className={`ui-thumb ${selected ? 'on' : ''}`} onClick={onChoose} disabled={!ready} aria-pressed={selected} aria-busy={!ready} title={name}>
         <div style={{ width: 120, aspectRatio: String(aspect), background: '#000', border: '1px solid var(--border)', borderRadius: 3, overflow: 'hidden', position: 'relative' }}>
-          {src && <img src={src} alt="" draggable={false} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)}
+          {src && !video && <img src={src} alt="" draggable={false} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)}
             ref={(el) => { if (el && el.complete && el.naturalWidth > 0 && !loaded) setLoaded(true); }}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: ready ? 1 : 0 }} />}
+          {/* a video shows a frame of itself, with a little play sign */}
+          {src && video && (
+            <>
+              <LoopVideo url={src} fit="cover" still onFail={() => setLoaded(true)} onReady={() => setLoaded(true)} style={{ opacity: ready ? 1 : 0 }} />
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ position: 'absolute', right: 4, bottom: 4, fill: '#fff', stroke: '#000', strokeWidth: 1, opacity: 0.9 }}><path d="M7 4v16l13 -8z" /></svg>
+            </>
+          )}
           {!ready && <div className="bg-spinner-wrap"><div className="bg-spinner" /></div>}
         </div>
         {editing === null && <span style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12 }}>{name}</span>}
@@ -108,19 +116,27 @@ export default function BackgroundSection({ themeId, v, onChange, onPool, top }:
   // pixel size of the selected image, for the size indicator
   useEffect(() => {
     if (!selected) { setNatural(null); return; }
+    if (selected.video) {
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.onloadedmetadata = () => setNatural({ w: v.videoWidth, h: v.videoHeight });
+      v.onerror = () => setNatural(null);
+      v.src = `/api/theme-images/${selected.id}`;
+      return () => { v.removeAttribute('src'); v.load(); };
+    }
     const im = new Image();
     im.onload = () => setNatural({ w: im.naturalWidth, h: im.naturalHeight });
     im.src = `/api/theme-images/${selected.id}`;
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = async () => {
-    const paths = await pickFiles(boot.desktop, t('Select images for the wallpaper'), [imageFilter], true);
+    const paths = await pickFiles(boot.desktop, t('Select images or videos for the wallpaper'), [imageAndVideoFilter], true);
     if (!paths.length) return;
     setPending(paths.map((p) => p.split(/[\\/]/).pop() || p));
     try { apply(await api.addThemeImages(themeId, 'passive', 1, paths)); } catch (e) { alertDialog(t('Error'), String((e as Error).message || e)); } finally { setPending([]); }
   };
   // Space shows the highlighted picture full window, like the slides of a slide show
   const [viewing, setViewing] = useState(false);
-  const viewSlides: Slide[] = images.map((img, i) => ({ id: img.id, order: i, name: img.name, path: '', width: 0, height: 0 }));
+  const viewSlides: Slide[] = images.map((img, i) => ({ id: img.id, order: i, name: img.name, path: '', video: img.video, width: 0, height: 0 }));
   // the dialog closes on Esc unless the key is meant for the focused part: here it closes the viewer
   useEffect(() => {
     if (!viewing) return;
@@ -171,11 +187,11 @@ export default function BackgroundSection({ themeId, v, onChange, onPool, top }:
               if (e.key === ' ' && !(e.target instanceof HTMLInputElement) && selected) { e.preventDefault(); openViewer(); }
             }}>
             {images.map((img) => (
-              <BgTile key={img.id} src={`/api/theme-images/${img.id}`} name={img.name} selected={img.id === v.imageId} aspect={screenW / screenH} onChoose={() => choose(img)} onRemove={() => removeImg(img)} onRename={(n) => renameImg(img, n)} />
+              <BgTile key={img.id} src={`/api/theme-images/${img.id}`} video={img.video} name={img.name} selected={img.id === v.imageId} aspect={screenW / screenH} onChoose={() => choose(img)} onRemove={() => removeImg(img)} onRename={(n) => renameImg(img, n)} />
             ))}
             {/* files being added: placeholders with a spinner until the server has them ready */}
             {pending.map((name, i) => <BgTile key={`pending-${i}-${name}`} src={null} name={name} selected={false} aspect={screenW / screenH} />)}
-            {images.length === 0 && pending.length === 0 && <div className="muted" style={{ alignSelf: 'center', width: '100%', textAlign: 'center' }}>{t('No images yet. Use Add to choose some.')}</div>}
+            {images.length === 0 && pending.length === 0 && <div className="muted" style={{ alignSelf: 'center', width: '100%', textAlign: 'center' }}>{t('No images or videos yet. Use Add to choose some.')}</div>}
           </div>
         </div>
         {(
@@ -201,7 +217,7 @@ export default function BackgroundSection({ themeId, v, onChange, onPool, top }:
         )}
       </div>
       {viewing && viewSlides.length > 0 && createPortal(
-        <PhotoViewer slides={viewSlides} index={viewIndex} url={(sl) => `/api/theme-images/${sl.id}`}
+        <PhotoViewer slides={viewSlides} index={viewIndex} videoThumbs url={(sl) => `/api/theme-images/${sl.id}`}
           onIndex={setViewIndex} onUse={(n) => { const img = images[n]; if (img) choose(img); }} onClose={() => setViewing(false)} />, document.body)}
     </fieldset>
   );
