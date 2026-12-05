@@ -278,6 +278,22 @@ func decodeVerseID(id string) (b, c, v int) {
 	return
 }
 
+// Has reports whether the bible holds the first verse of a (possibly comma separated) verse id list.
+func (r *Repo) Has(id int64, verseIDs string) (bool, error) {
+	l, err := r.load(id)
+	if err != nil {
+		return false, err
+	}
+	first, _, _ := strings.Cut(verseIDs, ",")
+	first = strings.TrimSpace(first)
+	for _, v := range l.verses {
+		if v.ID == first {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // VerseID builds the canonical verse id "B001C001V001".
 func VerseID(book, chapter, verse int) string {
 	return fmt.Sprintf("B%03dC%03dV%03d", book, chapter, verse)

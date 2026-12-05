@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { t } from '../i18n';
+import { useStore } from '../lib/store';
 import { hasScheduleDrag, readScheduleDrag, resolveScheduleItem } from '../lib/dnd';
 
 const MIN_W = 200;
@@ -19,6 +20,7 @@ export default function Sidebar({ saved, children }: { saved: Record<string, num
   const [dragging, setDragging] = useState(false);
   const [closing, setClosing] = useState(false); // drag is past the close threshold
   const [dropHot, setDropHot] = useState(false); // a verse or song is being dragged over the collapsed edge
+  const { event } = useStore().schedule; // names the collapsed edge
   const widthRef = useRef(width);
   widthRef.current = width;
   const timer = useRef<number | null>(null);
@@ -78,7 +80,7 @@ export default function Sidebar({ saved, children }: { saved: Record<string, num
 
   const shown = open && !(dragging && closing);
   return (
-    <div className={`sidebar ${dragging ? "dragging" : ""}`} style={{ width: open ? width + EDGE_W : EDGE_W, opacity: dragging && closing ? 0.5 : 1 }}>
+    <div className={`sidebar ${open ? "open" : ""} ${dragging ? "dragging" : ""}`} style={{ width: open ? width + EDGE_W : EDGE_W, opacity: dragging && closing ? 0.5 : 1 }}>
       <div
         className={`sidebar-edge ${dropHot ? 'drop-hot' : ''}`}
         onClick={toggle}
@@ -110,7 +112,7 @@ export default function Sidebar({ saved, children }: { saved: Record<string, num
         }}
       >
         <span>{open ? '‹' : '›'}</span>
-        {!open && <span className="sidebar-edge-label">{t('Schedule')}</span>}
+        {!open && <span className="sidebar-edge-label">{event?.name ?? t('Schedule')}</span>}
       </div>
       {open && (
         <>

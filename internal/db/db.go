@@ -88,8 +88,22 @@ func (d *DB) createSchema() error {
 	if err := d.addColumns(); err != nil {
 		return err
 	}
+	for _, s := range eventTables {
+		if _, err := d.Exec(s); err != nil {
+			return fmt.Errorf("schema: %w", err)
+		}
+	}
 	_, err := d.Exec(fmt.Sprintf("PRAGMA user_version = %d", Version))
 	return err
+}
+
+// eventTables hold the saved events: a schedule kept under a name and a date. The original program has no such tables
+// and leaves them alone.
+var eventTables = []string{
+	`CREATE TABLE IF NOT EXISTS Events (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, date TEXT NOT NULL,
+		sorder INTEGER NOT NULL, items TEXT NOT NULL)`,
+	// the pictures of items that came from a schedule file, which are nowhere else in the database
+	`CREATE TABLE IF NOT EXISTS EventBlobs (event_id INTEGER NOT NULL, key TEXT NOT NULL, data BLOB)`,
 }
 
 // addColumns adds the few columns this program has on top of the original schema (old files get them here).

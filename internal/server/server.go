@@ -69,6 +69,7 @@ func New(e *live.Engine, d desktop.Desktop, dataDir string) *Server {
 	s.updateRoutes()
 	s.installRoutes()
 	s.openRoutes()
+	s.eventRoutes()
 	return s
 }
 
@@ -225,8 +226,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// initial state
 	st, _ := json.Marshal(map[string]any{"type": "state", "state": s.Engine.State()})
 	c.send <- st
-	items, file, saved := s.Engine.Schedule.Snapshot()
-	sc, _ := json.Marshal(map[string]any{"type": "schedule", "items": items, "file": file, "saved": saved})
+	msg := s.scheduleState()
+	msg["type"] = "schedule"
+	sc, _ := json.Marshal(msg)
 	c.send <- sc
 	go func() {
 		defer conn.Close()
@@ -303,11 +305,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 // notify tells clients that a data set changed.
 func (s *Server) notify(what string) {
 	s.hub.broadcast(map[string]any{"type": "data", "what": what})
+	switch what {
+	case "songs", "bibles", "announcements", "slideshows", "media", "settings":
+		s.broadcastSchedule() // what its items refer to may be gone, or back
+	}
 }
 
 func (s *Server) broadcastSchedule() {
-	items, file, saved := s.Engine.Schedule.Snapshot()
-	s.hub.broadcast(map[string]any{"type": "schedule", "items": items, "file": file, "saved": saved})
+	msg := s.scheduleState()
+	msg["type"] = "schedule"
+	s.hub.broadcast(msg)
 }
 
 // ---- background jobs with progress --------------------------------------------------
@@ -354,6 +361,7 @@ func (s *Server) progressDone(job string, err error) {
 		m["error"] = err.Error()
 	}
 	s.hub.broadcast(m)
+	s.broadcastSchedule() // an import may have brought back what schedule items refer to
 }
 
 // ---- static files -------------------------------------------------------------------

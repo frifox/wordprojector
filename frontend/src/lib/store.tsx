@@ -74,7 +74,7 @@ export function StoreProvider({ boot, children }: { boot: Bootstrap; children: R
           setLive(m.state);
           break;
         case 'schedule':
-          setSchedule({ items: m.items, file: m.file, saved: m.saved });
+          setSchedule({ items: m.items, file: m.file, saved: m.saved, event: m.event });
           break;
         case 'data':
           setDataVersion((v) => ({ ...v, [m.what]: (v[m.what] || 0) + 1 }));

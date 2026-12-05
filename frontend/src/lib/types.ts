@@ -512,12 +512,27 @@ export interface ScheduleItem {
   slideshow?: SlideShowFull;
   media?: MediaItem;
   announce?: Announcement;
+  /** read from a schedule file: it carries its own content */
+  fromFile?: boolean;
+  /** what it was made from is no longer in the database (set by the server) */
+  missing?: boolean;
 }
 
 export interface ScheduleState {
   items: ScheduleItem[];
   file: string;
   saved: boolean;
+  /** the open event: the schedule was opened from it or saved as it */
+  event?: { id: number; name: string; date: string; dirty: boolean } | null;
+}
+
+/** A schedule kept under a name and a date. */
+export interface SavedEvent {
+  id: number;
+  name: string;
+  /** YYYY-MM-DD */
+  date: string;
+  items: ScheduleItem[];
 }
 
 export interface Bootstrap {

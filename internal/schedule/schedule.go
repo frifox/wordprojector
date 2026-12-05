@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -36,6 +38,41 @@ type Item struct {
 	Slideshow *slides.ShowWithSlides `json:"slideshow,omitempty"`
 	Media     *media.Item            `json:"media,omitempty"`
 	Announce  *announce.Announcement `json:"announce,omitempty"`
+	// FromFile marks an item read from a schedule file: it carries its own content, and its ids are those of the
+	// database it was made with, so it is never looked up in this one.
+	FromFile bool `json:"fromFile,omitempty"`
+	// Missing is only set in what is sent to the UI: what the item was made from is no longer in the database.
+	Missing bool `json:"missing,omitempty"`
+}
+
+// Key tells whether two items are the same entry of a schedule. Something of the database is known by what it refers
+// to, so that editing a song, say, does not count as a change of the schedule that holds it.
+func Key(it Item) string {
+	if !it.FromFile {
+		switch {
+		case it.Type == "bible" && it.Bible != nil:
+			return "bible:" + it.Bible.VerseIDs
+		case it.Type == "song" && it.Song != nil && it.Song.ID > 0:
+			return fmt.Sprint("song:", it.Song.ID)
+		case it.Type == "slideshow" && it.Slideshow != nil && it.Slideshow.ID > 0:
+			return fmt.Sprint("slideshow:", it.Slideshow.ID)
+		case it.Type == "media" && it.Media != nil:
+			return "media:" + it.Media.Path
+		case it.Type == "announce" && it.Announce != nil && it.Announce.ID > 0:
+			return fmt.Sprint("announce:", it.Announce.ID)
+		}
+	}
+	it.Scid, it.Missing = 0, false
+	b, _ := json.Marshal(it)
+	return string(b)
+}
+
+func keys(items []Item) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = Key(it)
+	}
+	return out
 }
 
 // Schedule is the in-memory schedule plus the images that came from a file.
@@ -46,6 +83,68 @@ type Schedule struct {
 	Saved    bool
 	// Blobs holds images for slides/songs loaded from a schedule file, keyed by temp id.
 	Blobs map[string][]byte
+	// the open event (0: none), and the keys of the items it had when opened or last saved
+	eventID int64
+	base    []string
+}
+
+// Event returns the id of the open event (0: none) and whether the schedule differs from what was saved of it.
+func (s *Schedule) Event() (id int64, dirty bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.eventID, s.eventID != 0 && !slices.Equal(keys(s.Items), s.base)
+}
+
+// Link makes event id the open one, its saved items being those the schedule holds now. 0 closes the event, which
+// leaves the items.
+func (s *Schedule) Link(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.eventID, s.base = id, keys(s.Items)
+}
+
+// Load replaces the schedule with the items of an event, which becomes the open one. A schedule file that was open is
+// closed, so that saving it cannot write the event over it.
+func (s *Schedule) Load(id int64, items []Item, blobs map[string][]byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.FilePath, s.Saved = "", true
+	s.Items = append([]Item{}, items...)
+	for i := range s.Items {
+		s.Items[i].Scid, s.Items[i].Missing = -1, false
+	}
+	s.Blobs = map[string][]byte{}
+	for k, b := range blobs {
+		s.Blobs[k] = b
+	}
+	s.eventID, s.base = id, keys(s.Items)
+}
+
+// BlobsOf returns the pictures the schedule holds for these items.
+func (s *Schedule) BlobsOf(items []Item) map[string][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string][]byte{}
+	add := func(k string) {
+		if b, ok := s.Blobs[k]; ok {
+			out[k] = b
+		}
+	}
+	for _, it := range items {
+		if it.Song != nil {
+			add("song:" + fmt.Sprint(it.Song.ID) + ":" + it.Song.BackgroundName)
+		}
+		if it.Slideshow != nil {
+			for _, sl := range it.Slideshow.Slides {
+				if sl.Temp != "" {
+					add(sl.Temp + ":full")
+					add(sl.Temp + ":small")
+					add(sl.Temp + ":prev")
+				}
+			}
+		}
+	}
+	return out
 }
 
 // New returns an empty schedule.
@@ -71,7 +170,7 @@ func (s *Schedule) Snapshot() (items []Item, file string, saved bool) {
 func (s *Schedule) Add(it Item) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	it.Scid = -1
+	it.Scid, it.Missing = -1, false
 	s.Items = append(s.Items, it)
 	s.Saved = false
 }
@@ -123,6 +222,7 @@ func (s *Schedule) NewFile() {
 	defer s.mu.Unlock()
 	s.FilePath = "untitled.spsc"
 	s.Items = nil
+	s.eventID, s.base = 0, nil
 	s.Saved = false
 }
 
@@ -132,6 +232,7 @@ func (s *Schedule) Close() {
 	defer s.mu.Unlock()
 	s.FilePath = ""
 	s.Items = nil
+	s.eventID, s.base = 0, nil
 	s.Saved = true
 	s.Blobs = map[string][]byte{}
 }
@@ -307,9 +408,10 @@ func (s *Schedule) Open(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Items = nil
+	s.eventID, s.base = 0, nil
 	s.Blobs = map[string][]byte{}
 	for _, h := range heads {
-		it := Item{Type: h.stype, Name: h.name, Scid: h.id}
+		it := Item{Type: h.stype, Name: h.name, Scid: h.id, FromFile: true}
 		switch h.stype {
 		case "bible":
 			var b BibleRef

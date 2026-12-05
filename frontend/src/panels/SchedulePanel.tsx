@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { focusLive } from '../lib/focus';
+import { alertDialog, confirmDialog } from '../components/Modal';
+import { OpenEventDialog, SaveEventDialog } from '../dialogs/EventDialogs';
+import { scheduleIcons } from '../lib/events';
+import MissingMark from '../components/MissingMark';
 import { removeScheduled, clearScheduled, undoLast, useCanUndo } from '../lib/undo';
 import { t } from '../i18n';
 import { Icon, useUI, type TabName } from '../lib/ui';
-import type { ScheduleItem } from '../lib/types';
+import type { SavedEvent, ScheduleItem } from '../lib/types';
 import { hasScheduleDrag, readScheduleDrag, resolveScheduleItem } from '../lib/dnd';
 
-const icons: Record<ScheduleItem['type'], string> = { bible: 'book.png', song: 'song_tab.png', slideshow: 'photo.png', media: 'video.png', announce: 'announce.png' };
 const tabOf: Record<ScheduleItem['type'], TabName> = { bible: 'bible', song: 'songs', slideshow: 'pictures', media: 'media', announce: 'announce' };
 
 export default function SchedulePanel({ selected, setSelected, onAdd }: { selected: number; setSelected: (i: number) => void; onAdd: () => void }) {
@@ -16,6 +19,51 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
   const canUndo = useCanUndo('schedule');
   const ui = useUI();
   const ref = useRef<HTMLDivElement>(null);
+  const [eventDialog, setEventDialog] = useState<'save' | 'open' | null>(null);
+  // the open event: Save writes the Schedule into it, Close takes it out of the Schedule
+  const current = schedule.event;
+  const dirty = !!current?.dirty;
+  const failed = (err: unknown) => alertDialog(t('Event'), err instanceof Error ? err.message : String(err));
+  const saveCurrent = async () => {
+    try {
+      await api.eventSave();
+      return true;
+    } catch (err) {
+      failed(err);
+      return false;
+    }
+  };
+  // before the open event leaves the Schedule: false to stay with it
+  const settleEdits = async () => {
+    if (!current || !dirty) return true;
+    const r = await confirmDialog({
+      title: t('Close Event'),
+      message: t('Save the changes to the event "{name}"?', { name: current.name }),
+      buttons: [{ label: t('Save'), value: 'save', primary: true }, { label: t('Discard'), value: 'discard' }, { label: t('Cancel'), value: 'cancel' }],
+    });
+    if (r === 'save') return saveCurrent();
+    return r === 'discard';
+  };
+  const closeEvent = async () => {
+    if (!(await settleEdits())) return;
+    setSelected(-1);
+    await api.eventClose().catch(failed);
+  };
+  const openEvent = async (ev: SavedEvent) => {
+    if (current) {
+      if (!(await settleEdits())) return false;
+    } else if (schedule.items.length) {
+      const r = await confirmDialog({
+        title: t('Open Event'),
+        message: t('Replace the current schedule with this event?'),
+        buttons: [{ label: t('Replace'), value: 'yes', primary: true }, { label: t('Cancel'), value: 'cancel' }],
+      });
+      if (r !== 'yes') return false;
+    }
+    setSelected(-1);
+    await api.eventOpen(ev.id);
+    return true;
+  };
   useEffect(() => {
     if (selected >= schedule.items.length) setSelected(schedule.items.length - 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +125,7 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
   return (
     <div className="col fill" style={{ gap: 4 }}>
       <div className="row" style={{ gap: 2 }}>
-        <span style={{ fontWeight: 600 }}>{t('Schedule')}</span>
+        <span className="schedule-title" title={current?.name}>{current?.name ?? t('Schedule')}</span>
         <span className="grow" />
         {canUndo && <button className="tbtn-s" title={t('Undo')} onClick={() => undoLast('schedule')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-4 -4l4 -4" /><path d="M5 10h11a4 4 0 1 1 0 8h-1" /></svg></button>}
         <button className="tbtn-s" title={t('Add to Schedule')} onClick={onAdd}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></svg></button>
@@ -165,8 +213,9 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
               focusLive();
             }}
           >
-            <Icon name={icons[it.type]} />
+            <Icon name={scheduleIcons[it.type]} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</span>
+            {it.missing && <MissingMark />}
             <button
               className="sched-del"
               title={t('Remove from Schedule')}
@@ -180,6 +229,14 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
           </div>
         ))}
       </div>
+      <div className="row">
+        <span className="grow" />
+        {current && <button title={current.name} onClick={closeEvent}>{t('Close')}</button>}
+        <button disabled={current ? !dirty : schedule.items.length === 0} onClick={() => (current ? void saveCurrent() : setEventDialog('save'))}>{t('Save')}</button>
+        <button onClick={() => setEventDialog('open')}>{t('Event Manager')}</button>
+      </div>
+      {eventDialog === 'save' && <SaveEventDialog fromSchedule onClose={() => setEventDialog(null)} />}
+      {eventDialog === 'open' && <OpenEventDialog lockedId={dirty ? current?.id : undefined} onOpen={openEvent} onClose={() => setEventDialog(null)} />}
     </div>
   );
 }

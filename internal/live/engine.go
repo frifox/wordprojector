@@ -177,6 +177,13 @@ func (e *Engine) operatorBibleID() int64 {
 	return n
 }
 
+// OperatorBible is the id of the bible the operator works with (0: none).
+func (e *Engine) OperatorBible() int64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.operatorBibleID()
+}
+
 // State returns a copy of the current state.
 func (e *Engine) State() State {
 	e.mu.Lock()

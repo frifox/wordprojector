@@ -407,8 +407,8 @@ fieldset.group {
 }
 .tabs .tab {
   padding: 4px 10px;
+  /* the bottom border stays: the tabs lie over the line of the bar, and only the open one breaks it */
   border: 1px solid var(--border);
-  border-bottom: none;
   border-radius: 4px 4px 0 0;
   background: var(--tab);
   display: flex;
@@ -670,6 +670,10 @@ mark {
   position: relative;
   transition: width 0.12s ease;
 }
+/* beside the open sidebar the tab page draws its own left edge; collapsed, that is the line of the sidebar's strip */
+.sidebar.open + .tabs > .tabpage {
+  border-left: 1px solid var(--border);
+}
 .sidebar-edge {
   flex: 0 0 14px;
   display: flex;
@@ -690,6 +694,32 @@ mark {
   writing-mode: vertical-rl;
   font-size: 12px;
   white-space: nowrap;
+  /* the name of an open event may be longer than the edge */
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-bottom: 6px;
+}
+.missing-mark {
+  flex: none;
+  display: inline-flex;
+  color: #d97706;
+}
+.missing-mark svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.schedule-title {
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sidebar-body {
   flex: 1 1 auto;
@@ -1850,4 +1880,82 @@ a.url-link:hover {
   padding: 3px;
   border-radius: 6px;
   background: rgba(20, 20, 20, 0.7);
+}
+
+/* saved events: the bar under the Schedule and the dialog that opens them */
+.events-body {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+.events-side {
+  width: 270px;
+  flex: none;
+  min-height: 0;
+}
+/* the buttons of the row under the pointer lie over the date, out of the flow, so nothing moves */
+.sched-del.row-edit {
+  right: 24px;
+}
+.sched-del.row-edit:hover {
+  color: var(--accent);
+}
+/* the open hand: these rows can be dragged */
+.events-side .list .item.event-item {
+  cursor: grab;
+}
+.events-items {
+  min-width: 0;
+  min-height: 0;
+}
+.events-items .list .item.movable {
+  cursor: grab;
+}
+.events-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-top: 10px;
+  text-align: center;
+}
+/* the buttons are flex boxes: their text starts at the left unless told otherwise */
+.calendar button {
+  justify-content: center;
+}
+.calendar button.calendar-day {
+  height: 26px;
+  padding: 0;
+}
+/* today: light blue, shaded from the top down like the grey buttons */
+.calendar button.calendar-day.today:not(.primary) {
+  background: linear-gradient(color-mix(in srgb, var(--sel) 45%, white), color-mix(in srgb, var(--sel) 90%, var(--accent)));
+}
+.calendar button.calendar-day.today:not(.primary):hover {
+  background: linear-gradient(color-mix(in srgb, var(--sel) 25%, white), var(--sel));
+}
+:root[data-theme='dark'] .calendar button.calendar-day.today:not(.primary) {
+  background: linear-gradient(color-mix(in srgb, var(--sel) 84%, white), color-mix(in srgb, var(--sel) 92%, black));
+}
+:root[data-theme='dark'] .calendar button.calendar-day.today:not(.primary):hover {
+  background: linear-gradient(color-mix(in srgb, var(--sel) 76%, white), var(--sel));
+}
+.calendar-day.has-events {
+  font-weight: 700;
+}
+.list .item.event-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  min-height: 22px;
+}
+.event-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

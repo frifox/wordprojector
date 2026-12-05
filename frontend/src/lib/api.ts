@@ -1,7 +1,7 @@
 import { trackPicker } from './picker';
 import { liveSent, report } from './diag';
 import type {
-  Announcement, BibleInfo, Book, Bootstrap, ChapterVerse, CountRow, MediaItem, Module, ScheduleItem, ScheduleState,
+  Announcement, BibleInfo, Book, Bootstrap, ChapterVerse, CountRow, MediaItem, Module, SavedEvent, ScheduleItem, ScheduleState,
   InstallInfo, InstallOptions, UninstallOptions, RenderSlide, ThemeImage, UpdateStatus, SearchHit, Settings, Slide, SlideShow, SlideShowFull, Song, Songbook, Theme, ThemeInfo, Screen,
 } from './types';
 
@@ -161,6 +161,19 @@ export const api = {
   stop: () => post('/api/live/stop'),
   display: (on: boolean) => post('/api/live/display', { on }),
   video: (cmd: string, value = 0) => post('/api/live/video', { cmd, value }),
+
+  // events
+  events: () => get<SavedEvent[]>('/api/events'),
+  /** a new event, empty or holding the schedule (which then is the open one) */
+  eventAdd: (name: string, date: string, fromSchedule: boolean) => post<{ id: number }>('/api/events', { name, date, fromSchedule }),
+  /** another event of the same name and date is replaced; without items, those stay as they are */
+  eventUpdate: (id: number, name: string, date: string, items?: ScheduleItem[]) => put(`/api/events/${id}`, { name, date, items }),
+  eventDelete: (id: number) => del(`/api/events/${id}`),
+  /** gives an event the place of another one of the same day */
+  eventOrder: (id: number, target: number) => post('/api/events/order', { id, target }),
+  eventOpen: (id: number) => post(`/api/events/${id}/open`),
+  eventSave: () => post('/api/events/save'),
+  eventClose: () => post('/api/events/close'),
 
   // schedule
   schedule: () => get<ScheduleState>('/api/schedule'),

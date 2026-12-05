@@ -299,8 +299,7 @@ func (s *Server) liveRoutes() {
 
 	// schedule
 	m.HandleFunc("GET /api/schedule", func(w http.ResponseWriter, r *http.Request) {
-		items, file, saved := e.Schedule.Snapshot()
-		writeJSON(w, map[string]any{"items": items, "file": file, "saved": saved})
+		writeJSON(w, s.scheduleState())
 	})
 	m.HandleFunc("POST /api/schedule/add", func(w http.ResponseWriter, r *http.Request) {
 		var it schedule.Item
