@@ -123,6 +123,7 @@ func boot(o runtimeOpts, d desktop.Desktop) (*server.Server, *live.Engine, strin
 		log.Printf("backgrounds folder: %v (images stay in the database)", err)
 	} else {
 		engine.Themes.Dir = bgs
+		engine.Songs.Dir = filepath.Join(bgs, "Songs")
 	}
 	srv := server.New(engine, d, dir)
 	return srv, engine, dir, nil

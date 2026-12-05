@@ -182,6 +182,20 @@ func (d *DB) addColumns() error {
 			}
 		}
 	}
+	// the options of the theme's song look a song sets for itself (JSON)
+	if n, err := d.colCount("Songs", "style"); err != nil {
+		return err
+	} else if n == 0 {
+		if _, err := d.Exec("ALTER TABLE Songs ADD COLUMN style TEXT"); err != nil {
+			return fmt.Errorf("schema: %w", err)
+		}
+	}
+	// the background pictures and videos each song keeps; a new song's are kept under a draft name until it is saved
+	if _, err := d.Exec(`CREATE TABLE IF NOT EXISTS SongBackgrounds (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, song_id INTEGER NOT NULL DEFAULT 0, draft TEXT NOT NULL DEFAULT '',
+		name TEXT, data BLOB, file TEXT)`); err != nil {
+		return fmt.Errorf("schema: %w", err)
+	}
 	// the day a slide show was made (YYYY-MM-DD)
 	if n, err := d.colCount("SlideShows", "created"); err != nil {
 		return err

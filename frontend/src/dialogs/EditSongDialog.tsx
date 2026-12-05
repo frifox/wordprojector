@@ -3,42 +3,45 @@ import Modal, { alertDialog, promptDialog, useDiscardGuard } from '../components
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { t } from '../i18n';
-import type { Song, Songbook } from '../lib/types';
-import { FontPicker, ColorField, AlignGroup, HighlightTextarea, DropSelect } from '../components/Pickers';
-import { pickFiles, imageFilter } from '../lib/files';
-import { useUI } from '../lib/ui';
+import type { Song, Songbook, SongStyle } from '../lib/types';
+import { HighlightTextarea, DropSelect } from '../components/Pickers';
 import NameInfoDialog from './NameInfoDialog';
-
-const defaultFont = { family: 'Arial', pointSize: 28, bold: false, italic: false };
+import SongStyleForm from './SongStyleForm';
 
 function blankSong(): Song {
   return {
     id: 0, songbookId: 0, songbookName: '', number: 1, title: '', category: 0, tune: '', wordsBy: '', musicBy: '',
     text: t('Verse 1\n - words of verse go here\n\nRefrain\n- words of Chorus/Refrain\ngo here\n\nVerse 2\n - words of verse go here'),
-    notes: '', usePrivate: false, alignV: 1, alignH: 1, color: '#ffffff', font: { ...defaultFont }, infoColor: '#ffffff', infoFont: { ...defaultFont },
-    endingColor: '#ffffff', endingFont: { ...defaultFont }, useBackground: false, backgroundName: '', hasBackground: false, count: 0, date: '',
+    notes: '', count: 0, date: '',
   };
 }
 
 export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 'edit' | 'copy'; song?: Song; onClose: () => void }) {
-  const { songbooks, boot, reloadSettings } = useStore();
-  const ui = useUI();
+  const { songbooks, boot, theme, reloadSettings } = useStore();
+  const [tab, setTab] = useState<'lyrics' | 'style'>('lyrics');
   const [s, setS] = useState<Song>(() => (song ? { ...song, text: song.text || '' } : blankSong()));
   const [isNew, setIsNew] = useState(mode !== 'edit');
   const [ready, setReady] = useState(mode === 'edit');
-  const [bgPath, setBgPath] = useState('');
-  const [clearBg, setClearBg] = useState(false);
+  // where the backgrounds of a song that is not in the database yet are kept until it is saved
+  const [draft] = useState(() => `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const copying = useRef<Promise<Record<string, number>> | null>(null);
   const [addSongbook, setAddSongbook] = useState(false);
   // the state the editor opened with; taken once the song is ready to edit
   const baseline = useRef<string | null>(null);
   if (ready && baseline.current === null) baseline.current = JSON.stringify(s);
-  const dirty = baseline.current !== null && (JSON.stringify(s) !== baseline.current || bgPath !== '' || clearBg);
-  const requestClose = useDiscardGuard(dirty, onClose, () => save());
+  const dirty = baseline.current !== null && JSON.stringify(s) !== baseline.current;
+  // closing without saving: the backgrounds gathered for a new song go
+  const leave = () => {
+    api.dropSongMedia(draft).catch(() => {});
+    onClose();
+  };
+  const requestClose = useDiscardGuard(dirty, leave, () => save());
   const [, setBooks] = useState<Songbook[]>(songbooks);
   const categories = boot.categories.map((name, id) => ({ id, name: t(name) })).sort((a, b) => a.name.localeCompare(b.name));
   const titles = [...boot.titles.verse, ...boot.titles.verse.map((w) => '&' + w), ...boot.titles.refrain, ...boot.titles.refrain.map((w) => '&' + w), ...boot.titles.slide];
 
   const set = (p: Partial<Song>) => setS((x) => ({ ...x, ...p }));
+  const setStyle = (fn: (own: SongStyle) => SongStyle | undefined) => setS((x) => ({ ...x, style: fn(x.style ?? {}) }));
 
   // On open: pick the songbook (new/copy) or verify the edited song exists.
   useEffect(() => {
@@ -61,6 +64,17 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
         await chooseSongbook(t('Cannot find exact match in database'), t('The exact match of a song you are editing was not found in database.\nIn order to edit this song, you need to add it to database.\n\nPlease select a Songbook to which you want to copy this song to:'));
         return;
       }
+      if (mode === 'copy' && song && song.id > 0) {
+        // the copy gets its own backgrounds
+        copying.current ??= api.copySongMedia(draft, song.id);
+        const ids = await copying.current.catch(() => ({} as Record<string, number>));
+        setS((x) => {
+          if (!x.style?.imageId) return x;
+          const style: SongStyle = { ...x.style, imageId: ids[song.style?.imageId ?? 0] };
+          if (!style.imageId) delete style.imageId;
+          return { ...x, style };
+        });
+      }
       if (mode === 'copy') await chooseSongbook(t('Copy to a new Songbook'), t('Select a Songbook to which you want to copy this song to'));
       else await chooseSongbook(t('Add a new Songbook'), t('Select a Songbook to which you want to add a song'));
     })();
@@ -73,7 +87,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
     const options = [newLabel, ...list.map((b) => b.name)];
     const choice = await promptDialog({ title: t('Select Songbook'), message: caption, options, initial: Math.max(0, list.findIndex((b) => b.id === s.songbookId) + 1) });
     if (choice === null) {
-      onClose();
+      leave();
       return;
     }
     if (choice === newLabel) {
@@ -103,8 +117,8 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
     }
     const song: Song = { ...s, title, text: (s.text || '').trim() };
     try {
-      if (isNew) await api.createSong({ ...song, id: 0 }, bgPath);
-      else await api.updateSong(song, bgPath, clearBg);
+      if (isNew) await api.createSong({ ...song, id: 0 }, draft);
+      else await api.updateSong(song);
     } catch (e) {
       await alertDialog(t('Error'), String((e as Error).message || e));
       return;
@@ -112,84 +126,65 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
     onClose();
   };
 
-  const browseBg = async () => {
-    const paths = await pickFiles(boot.desktop, t('Select an image for the wallpaper'), [imageFilter], false);
-    if (paths[0]) {
-      setBgPath(paths[0]);
-      setClearBg(false);
-      set({ backgroundName: paths[0].split(/[\\/]/).pop() || '', hasBackground: true });
-    }
-  };
-
-  const print = () => {
-    let text = `${s.songbookName} ${s.number}\n${s.title}\n`;
-    if (s.tune) text += t('Tune: {tune}', { tune: s.tune }) + '\n';
-    text += '\n' + (s.text || '');
-    ui.openDialog({ kind: 'print', title: t('Print'), text, fontSize: 14 });
-  };
-
   if (addSongbook) {
-    return <NameInfoDialog title={t('Add a Songbook')} nameLabel={t('Songbook Name:')} infoLabel={t('Information:')} onSave={onSongbookAdded} onClose={onClose} />;
+    return <NameInfoDialog title={t('Add a Songbook')} nameLabel={t('Songbook Name:')} infoLabel={t('Information:')} onSave={onSongbookAdded} onClose={leave} />;
   }
   if (!ready) return null;
 
   return (
     <Modal
-      title={t('Edit and/or Add New songs')}
+      title={t('Edit song')}
       onClose={requestClose}
       width={760}
       height="92vh"
       buttons={
         <>
-          <button onClick={print}><img className="icon" src="/icons/print.png" alt="" />{t('Print')}</button>
+          {tab === 'style' && <button disabled={!s.style || !Object.keys(s.style).length} onClick={() => set({ style: undefined })}>{t('Reset All')}</button>}
           <span className="grow" />
           <button onClick={requestClose}>{t('Cancel')}</button>
-          <button className="primary" onClick={save}>{t('Save')} <span className="kbd">Ctrl+S</span></button>
+          <button className="primary" onClick={save}>{t('Save')}</button>
         </>
       }
     >
       <div onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } }} className="col fill" style={{ gap: 6 }}>
-        <div className="row">
+        <div className="form-grid">
           <span>{t('Songbook:')}</span>
           <b>{s.songbookName}</b>
-          <input type="number" min={1} value={s.number} style={{ width: 80 }} onChange={(e) => set({ number: Number(e.target.value) || 1 })} />
-          <span className="grow" />
-        </div>
-        <div className="form-grid">
+          <span>{t('Number:')}</span>
+          <div className="row">
+            <input type="number" min={1} value={s.number} style={{ width: 80 }} onChange={(e) => set({ number: Number(e.target.value) || 1 })} />
+            <span className="grow" />
+            <span>{t('Category:')}</span>
+            <DropSelect value={s.category} style={{ width: 280 }} onChange={(v) => set({ category: Number(v) })} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
+          </div>
           <span>{t('Title:')}</span>
-          <input type="text" value={s.title} autoFocus onChange={(e) => set({ title: e.target.value })} />
+          <div className="row">
+            <input type="text" className="grow" value={s.title} autoFocus onChange={(e) => set({ title: e.target.value })} />
+            <span>{t('Key:')}</span>
+            <input type="text" value={s.tune} style={{ width: 120 }} onChange={(e) => set({ tune: e.target.value })} />
+          </div>
           <span>{t('Words by:')}</span>
           <div className="row">
             <input type="text" className="grow" value={s.wordsBy} onChange={(e) => set({ wordsBy: e.target.value })} />
             <span>{t('Music by:')}</span>
             <input type="text" className="grow" value={s.musicBy} onChange={(e) => set({ musicBy: e.target.value })} />
           </div>
-          <span>{t('Key:')}</span>
-          <div className="row">
-            <input type="text" value={s.tune} style={{ width: 120 }} onChange={(e) => set({ tune: e.target.value })} />
-            <span>{t('Category:')}</span>
-            <DropSelect className="grow" value={s.category} onChange={(v) => set({ category: Number(v) })} options={categories.map((c) => ({ value: c.id, label: c.name }))} />
-          </div>
         </div>
-        <label className="chk"><input type="checkbox" checked={s.usePrivate} onChange={(e) => set({ usePrivate: e.target.checked })} />{t('Use Private Song Settings')}</label>
-        {s.usePrivate && (
-          <fieldset className="group col" style={{ gap: 6 }}>
-            <div className="row"><span style={{ width: 190 }}>{t('Main Text Properties:')}</span><ColorField value={s.color} onChange={(c) => set({ color: c })} /><FontPicker value={s.font} onChange={(f) => set({ font: f })} /></div>
-            <div className="row"><span style={{ width: 190 }}>{t('Main Text Alignment:')}</span><AlignGroup axis="v" h={s.alignH} value={s.alignV} onChange={(v) => set({ alignV: v })} /><AlignGroup axis="h" value={s.alignH} onChange={(v) => set({ alignH: v })} /></div>
-            <div className="row"><span style={{ width: 190 }}>{t('Song Information Properties:')}</span><ColorField value={s.infoColor} onChange={(c) => set({ infoColor: c })} /><FontPicker value={s.infoFont} onChange={(f) => set({ infoFont: f })} /></div>
-            <div className="row"><span style={{ width: 190 }}>{t('Song Ending Properties:')}</span><ColorField value={s.endingColor} onChange={(c) => set({ endingColor: c })} /><FontPicker value={s.endingFont} onChange={(f) => set({ endingFont: f })} /></div>
-            <div className="row">
-              <label className="chk" style={{ width: 190 }}><input type="checkbox" checked={s.useBackground} onChange={(e) => set({ useBackground: e.target.checked })} />{t('Use Background:')}</label>
-              <input type="text" className="grow" readOnly value={s.backgroundName} disabled={!s.useBackground} />
-              <button disabled={!s.useBackground} onClick={browseBg}>{t('Browse...')}</button>
-              <button disabled={!s.useBackground || !s.hasBackground} onClick={() => { setClearBg(true); setBgPath(''); set({ backgroundName: '', hasBackground: false }); }}>{t('Remove')}</button>
+        <div className="tabs" style={{ flex: 1, height: 'auto', minHeight: 260 }}>
+          <div className="tabbar">
+            {([['lyrics', t('Lyrics')], ['style', t('Theme Override')]] as const).map(([id, label]) => (
+              <div key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</div>
+            ))}
+          </div>
+          {tab === 'lyrics' ? (
+            <div className="tabpage">
+              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} style={{ flex: 1, minHeight: 0 }} />
             </div>
-          </fieldset>
-        )}
-        <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} style={{ flex: 1, minHeight: 200 }} />
-        <div className="row" style={{ alignItems: 'flex-start' }}>
-          <span>{t('Notes:')}</span>
-          <textarea className="grow" rows={2} value={s.notes} onChange={(e) => set({ notes: e.target.value })} />
+          ) : (
+            <div className="tabpage song-style" style={{ overflow: 'auto', display: 'block' }}>
+              <SongStyleForm theme={theme} value={s.style} onChange={setStyle} mediaOwner={isNew ? draft : String(s.id)} />
+            </div>
+          )}
         </div>
       </div>
     </Modal>

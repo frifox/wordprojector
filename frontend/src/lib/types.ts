@@ -27,18 +27,8 @@ export interface Song {
   musicBy: string;
   text?: string;
   notes: string;
-  usePrivate: boolean;
-  alignV: number;
-  alignH: number;
-  color: string;
-  font: Font;
-  infoColor: string;
-  infoFont: Font;
-  endingColor: string;
-  endingFont: Font;
-  useBackground: boolean;
-  backgroundName: string;
-  hasBackground: boolean;
+  /** the options of the theme's song look this song sets for itself */
+  style?: SongStyle;
   count: number;
   date: string;
 }
@@ -197,6 +187,23 @@ export interface SongSettings extends TextSettings {
   /** how opaque that color is, percent */
   bkOpacity: number;
 }
+
+/** The options of the theme's background that a song can set for itself. */
+export interface SongBackgroundStyle {
+  backgroundColor: string;
+  backgroundOpacity: number;
+  useBackground: boolean;
+  backgroundFit: number;
+  /** the picture or video of the song's own pool; it goes with useBackground, without one the theme's picture is used */
+  imageId: number;
+}
+
+/** Some of the options of the song look (and some of the parts of its fonts) and of the background; the text effects are the theme's. */
+export type SongStyle = Partial<Omit<SongSettings, 'useShadow' | 'useBlurShadow' | 'textFont' | 'infoFont' | 'endingFont'>> & {
+  textFont?: Partial<Font>;
+  infoFont?: Partial<Font>;
+  endingFont?: Partial<Font>;
+} & Partial<SongBackgroundStyle>;
 
 /** The look of Bible, song and announcement slides, the same on every display. */
 export interface Theme extends ThemeInfo {

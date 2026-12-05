@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Font } from '../lib/types';
 import { api } from '../lib/api';
@@ -23,18 +23,18 @@ export function fontLabel(f: Font): string {
 }
 
 /** Bold and italic toggle buttons. */
-export function FontStyleButtons({ value, onChange, disabled }: { value: Font; onChange: (f: Font) => void; disabled?: boolean }) {
-  return (
-    <span className="btn-group" role="group">
-        {([['bold', t('Bold'), <><path d="M7 5h6a3.5 3.5 0 0 1 0 7h-6z" /><path d="M13 12h1a3.5 3.5 0 0 1 0 7h-7v-7" /></>],
-          ['italic', t('Italic'), <><path d="M11 5l6 0" /><path d="M7 19l6 0" /><path d="M14 5l-4 14" /></>]] as const).map(([key, label, icon]) => (
-          <button key={key} type="button" className={value[key] ? 'on' : ''} title={label} aria-label={label} aria-pressed={value[key]} disabled={disabled}
-            onClick={() => onChange({ ...value, [key]: !value[key] })} style={{ padding: '3px 7px' }}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
-          </button>
-        ))}
-      </span>
-  );
+export function FontStyleButtons({ value, onChange, disabled, wrap }: { value: Font; onChange: (f: Font) => void; disabled?: boolean;
+  /** puts something around each button, which then stands on its own instead of joined to the other */
+  wrap?: (part: 'bold' | 'italic', node: React.ReactNode) => React.ReactNode }) {
+  const buttons = ([['bold', t('Bold'), <><path d="M7 5h6a3.5 3.5 0 0 1 0 7h-6z" /><path d="M13 12h1a3.5 3.5 0 0 1 0 7h-7v-7" /></>],
+    ['italic', t('Italic'), <><path d="M11 5l6 0" /><path d="M7 19l6 0" /><path d="M14 5l-4 14" /></>]] as const).map(([key, label, icon]) => [key, (
+      <button key={key} type="button" className={value[key] ? 'on' : ''} title={label} aria-label={label} aria-pressed={value[key]} disabled={disabled}
+        onClick={() => onChange({ ...value, [key]: !value[key] })} style={{ padding: '3px 7px' }}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+      </button>
+    )] as const);
+  if (wrap) return <>{buttons.map(([key, button]) => <Fragment key={key}>{wrap(key, <span className="btn-group" role="group">{button}</span>)}</Fragment>)}</>;
+  return <span className="btn-group" role="group">{buttons.map(([, button]) => button)}</span>;
 }
 
 /**
@@ -112,19 +112,25 @@ export function FontSelect({ value, fonts, disabled, onChange, onPreview }: { va
 }
 
 /** Inline font editor: family, size, color, and bold / italic toggle buttons (unless noStyle: place FontStyleButtons elsewhere). */
-export function FontPicker({ value, onChange, disabled, color, noStyle, onPreview }: { value: Font; onChange: (f: Font) => void; disabled?: boolean; color?: React.ReactNode; noStyle?: boolean; onPreview?: (f: Font | null) => void }) {
+export function FontPicker({ value, onChange, disabled, color, noStyle, onPreview, wrap = (_, node) => node }: { value: Font; onChange: (f: Font) => void; disabled?: boolean; color?: React.ReactNode; noStyle?: boolean; onPreview?: (f: Font | null) => void;
+  /** puts something around the family list and the size field */
+  wrap?: (part: 'family' | 'pointSize', node: React.ReactNode) => React.ReactNode }) {
   const fonts = useFonts();
   const list = fonts.includes(value.family) ? fonts : [value.family, ...fonts];
   return (
     <span className="row" style={{ gap: 4 }}>
-      <FontSelect value={value.family} fonts={list} disabled={disabled} onChange={(family) => onChange({ ...value, family })} onPreview={onPreview && ((family) => onPreview(family === null ? null : { ...value, family }))} />
-      {/* a small and a large serif T side by side, like the font size icon of image editors */}
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter" role="img" aria-label={t('Text size')} style={{ marginLeft: 10, opacity: disabled ? 0.45 : 1 }}>
-        <title>{t('Text size')}</title>
-        <path d="M11 5h11M11 5v2.5M22 5v2.5M16.5 5v14M14 19h5" />
-        <path d="M2 11.5h7.5M2 11.5v2M9.5 11.5v2M5.75 11.5v7.5M3.75 19h4" />
-      </svg>
-      <input type="number" min={4} max={200} value={value.pointSize} disabled={disabled} style={{ width: 52 }} title={t('Text size. It is relative to the screen height, so the text looks the same on every display and in the preview.')} onChange={(e) => onChange({ ...value, pointSize: Number(e.target.value) || 16 })} />
+      {wrap('family', <FontSelect value={value.family} fonts={list} disabled={disabled} onChange={(family) => onChange({ ...value, family })} onPreview={onPreview && ((family) => onPreview(family === null ? null : { ...value, family }))} />)}
+      {wrap('pointSize', (
+        <span className="row" style={{ gap: 4, marginLeft: 10 }}>
+          {/* a small and a large serif T side by side, like the font size icon of image editors */}
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" strokeLinejoin="miter" role="img" aria-label={t('Text size')} style={{ opacity: disabled ? 0.45 : 1 }}>
+            <title>{t('Text size')}</title>
+            <path d="M11 5h11M11 5v2.5M22 5v2.5M16.5 5v14M14 19h5" />
+            <path d="M2 11.5h7.5M2 11.5v2M9.5 11.5v2M5.75 11.5v7.5M3.75 19h4" />
+          </svg>
+          <input type="number" min={4} max={200} value={value.pointSize} disabled={disabled} style={{ width: 52 }} title={t('Text size. It is relative to the screen height, so the text looks the same on every display and in the preview.')} onChange={(e) => onChange({ ...value, pointSize: Number(e.target.value) || 16 })} />
+        </span>
+      ))}
       {color}
       {!noStyle && <FontStyleButtons value={value} onChange={onChange} disabled={disabled} />}
     </span>

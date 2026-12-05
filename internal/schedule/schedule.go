@@ -132,7 +132,7 @@ func (s *Schedule) BlobsOf(items []Item) map[string][]byte {
 	}
 	for _, it := range items {
 		if it.Song != nil {
-			add("song:" + fmt.Sprint(it.Song.ID) + ":" + it.Song.BackgroundName)
+			add(SongBlobKey(*it.Song))
 		}
 		if it.Slideshow != nil {
 			for _, sl := range it.Slideshow.Slides {
@@ -258,11 +258,16 @@ var ddl = []string{
 	"PRAGMA user_version = 2",
 	`CREATE TABLE IF NOT EXISTS 'schedule' ('id' INTEGER PRIMARY KEY  AUTOINCREMENT  NOT NULL, 'stype' TEXT, 'name' TEXT, 'sorder' INTEGER )`,
 	`CREATE TABLE IF NOT EXISTS 'bible' ('scid' INTEGER, 'verseIds' TEXT, 'caption' TEXT, 'captionLong' TEXT)`,
-	`CREATE TABLE IF NOT EXISTS 'song' ('scid' INTEGER, 'songid' INTEGER, 'sbid' INTEGER, 'sbName' TEXT, 'number' INTEGER, 'title' TEXT, 'category' INTEGER, 'tune' TEXT, 'wordsBy' TEXT, 'musicBy' TEXT, 'songText' TEXT, 'notes' TEXT, 'usePrivate' BOOL, 'alignV' INTEGER, 'alignH' INTEGER, 'color' INTEGER, 'font' TEXT, 'infoColor' INTEGER, 'infoFont' TEXT, 'endingColor' INTEGER, 'endingFont' TEXT, 'useBack' BOOL, 'backImage' BLOB, 'backName' TEXT)`,
+	`CREATE TABLE IF NOT EXISTS 'song' ('scid' INTEGER, 'songid' INTEGER, 'sbid' INTEGER, 'sbName' TEXT, 'number' INTEGER, 'title' TEXT, 'category' INTEGER, 'tune' TEXT, 'wordsBy' TEXT, 'musicBy' TEXT, 'songText' TEXT, 'notes' TEXT, 'usePrivate' BOOL, 'alignV' INTEGER, 'alignH' INTEGER, 'color' INTEGER, 'font' TEXT, 'infoColor' INTEGER, 'infoFont' TEXT, 'endingColor' INTEGER, 'endingFont' TEXT, 'useBack' BOOL, 'backImage' BLOB, 'backName' TEXT, 'style' TEXT)`,
 	`CREATE TABLE IF NOT EXISTS 'slideshow' ('scid' INTEGER, 'ssid' INTEGER, 'name' TEXT, 'info' TEXT)`,
 	`CREATE TABLE IF NOT EXISTS 'slides' ('scid' INTEGER, 'sid' INTEGER, 'name' TEXT, 'path' TEXT, 'porder' INTEGER, 'image' BLOB, 'imageSmall' BLOB, 'imagePreview' BLOB)`,
 	`CREATE TABLE IF NOT EXISTS 'media' ('scid' INTEGER, 'name' TEXT, 'path' TEXT, 'aRatio' INTEGER)`,
 	`CREATE TABLE IF NOT EXISTS 'announce' ('scid' INTEGER, 'aId' INTEGER, 'title' TEXT, 'aText' TEXT, 'usePrivate' BOOL, 'useAuto' BOOL, 'loop' BOOL, 'slideTimer' INTEGER, 'font' TEXT, 'color' INTEGER, 'useBack' BOOL, 'backImage' BLOB, 'backPath' TEXT, 'alignV' INTEGER, 'alignH' INTEGER)`,
+}
+
+// SongBlobKey names the background picture a schedule file holds for a song.
+func SongBlobKey(s songs.Song) string {
+	return fmt.Sprintf("song:%d:%d", s.ID, songs.ImageID(s.Style))
 }
 
 // Blobber resolves image bytes for songs/slides stored in the main database.
@@ -315,19 +320,16 @@ func (s *Schedule) Save(path string, bl Blobber) error {
 				var back []byte
 				if sg.ID > 0 && bl != nil {
 					back = bl.SongBackground(sg.ID)
-				} else if k := sg.BackgroundName; false && k != "" {
-					_ = k
 				}
 				if back == nil {
-					if b, ok := s.Blobs["song:"+fmt.Sprint(sg.ID)+":"+sg.BackgroundName]; ok {
+					if b, ok := s.Blobs[SongBlobKey(*sg)]; ok {
 						back = b
 					}
 				}
-				_, err = tx.Exec(`INSERT INTO song (scid,songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,usePrivate,alignV,alignH,color,font,
-					infoColor,infoFont,endingColor,endingFont,useBack,backImage,backName) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				_, err = tx.Exec(`INSERT INTO song (scid,songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,backImage,style)
+					VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 					scid, sg.ID, sg.SongbookID, sg.SongbookName, sg.Number, sg.Title, sg.Category, sg.Tune, sg.WordsBy, sg.MusicBy, sg.Text, sg.Notes,
-					sg.UsePrivate, sg.AlignV, sg.AlignH, qt.HexToRGB(sg.Color), sg.Font.String(), qt.HexToRGB(sg.InfoColor), sg.InfoFont.String(),
-					qt.HexToRGB(sg.EndingColor), sg.EndingFont.String(), sg.UseBackground, back, sg.BackgroundName)
+					back, string(sg.Style))
 			}
 		case "slideshow":
 			if ss := it.Slideshow; ss != nil {
@@ -425,40 +427,20 @@ func (s *Schedule) Open(path string) error {
 			}
 		case "song":
 			sg := songs.NewSong()
-			var sbid, number, category, alignV, alignH, color, infoColor, endingColor sql.NullInt64
-			var sbName, title, tune, wordsBy, musicBy, text, notes, font, infoFont, endingFont, backName sql.NullString
-			var usePrivate, useBack any
+			var sbid, number, category sql.NullInt64
+			var sbName, title, tune, wordsBy, musicBy, text, notes, style sql.NullString
 			var back []byte
-			err := d.QueryRow(`SELECT songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,usePrivate,alignV,alignH,color,font,infoColor,infoFont,
-				endingColor,endingFont,useBack,backImage,backName FROM song WHERE scid = ?`, h.id).
-				Scan(&sg.ID, &sbid, &sbName, &number, &title, &category, &tune, &wordsBy, &musicBy, &text, &notes, &usePrivate, &alignV, &alignH, &color, &font,
-					&infoColor, &infoFont, &endingColor, &endingFont, &useBack, &back, &backName)
+			err := d.QueryRow(`SELECT songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,backImage FROM song WHERE scid = ?`, h.id).
+				Scan(&sg.ID, &sbid, &sbName, &number, &title, &category, &tune, &wordsBy, &musicBy, &text, &notes, &back)
 			if err == nil {
 				sg.SongbookID, sg.SongbookName, sg.Number, sg.Title, sg.Category = sbid.Int64, sbName.String, int(number.Int64), title.String, int(category.Int64)
 				sg.Tune, sg.WordsBy, sg.MusicBy, sg.Text, sg.Notes = tune.String, wordsBy.String, musicBy.String, text.String, notes.String
-				sg.UsePrivate, sg.AlignV, sg.AlignH = qt.ParseBool(usePrivate), int(alignV.Int64), int(alignH.Int64)
-				if color.Valid {
-					sg.Color = qt.RGBToHex(color.Int64)
+				// files of the original program have no such column
+				if d.QueryRow("SELECT style FROM song WHERE scid = ?", h.id).Scan(&style) == nil {
+					sg.Style = songs.CleanStyle([]byte(style.String))
 				}
-				if f, ok := qt.ParseFont(font.String); ok {
-					sg.Font = f
-				}
-				if infoColor.Valid {
-					sg.InfoColor = qt.RGBToHex(infoColor.Int64)
-				}
-				if f, ok := qt.ParseFont(infoFont.String); ok {
-					sg.InfoFont = f
-				}
-				if endingColor.Valid {
-					sg.EndingColor = qt.RGBToHex(endingColor.Int64)
-				}
-				if f, ok := qt.ParseFont(endingFont.String); ok {
-					sg.EndingFont = f
-				}
-				sg.UseBackground, sg.BackgroundName = qt.ParseBool(useBack), backName.String
-				if len(back) > 0 {
-					sg.HasBackground = true
-					s.Blobs["song:"+fmt.Sprint(sg.ID)+":"+sg.BackgroundName] = back
+				if len(back) > 0 && songs.ImageID(sg.Style) > 0 {
+					s.Blobs[SongBlobKey(sg)] = back
 				}
 				it.Song = &sg
 			}

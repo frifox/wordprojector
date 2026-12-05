@@ -31,7 +31,7 @@ func TestSongbookSQLiteRoundTrip(t *testing.T) {
 	if err != nil || len(list) != 37 {
 		t.Fatalf("songs: %d %v", len(list), err)
 	}
-	if list[0].Title != "Above all" || list[0].Font.PointSize != 28 || list[0].Color != "#ffffff" || list[0].Count != 3 {
+	if list[0].Title != "Above all" || list[0].Count != 3 {
 		t.Fatalf("%+v", list[0])
 	}
 	out := filepath.Join(t.TempDir(), "out.sps")
@@ -70,7 +70,7 @@ abc</song_text><notes>n</notes><use_private>false</use_private><alignment>1,2</a
 		t.Fatal(err)
 	}
 	l4, _ := repo.SongsOfBook(id4)
-	if len(l4) != 1 || l4[0].Number != 7 || l4[0].AlignH != 2 || l4[0].Text != "Verse 1\nabc" {
+	if len(l4) != 1 || l4[0].Number != 7 || l4[0].Text != "Verse 1\nabc" {
 		t.Fatalf("xml: %+v", l4)
 	}
 }

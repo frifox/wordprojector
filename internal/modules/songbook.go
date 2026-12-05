@@ -29,7 +29,11 @@ func noProgress(int, int, string) {}
 var ErrUnsupported = errors.New("unsupported file format")
 
 // Importer bundles the database handle.
-type Importer struct{ DB *db.DB }
+type Importer struct {
+	DB *db.DB
+	// Songs keeps the backgrounds of the songs; without it songbooks go without them.
+	Songs *songs.Repo
+}
 
 // ImportSongbook imports a .sps file of any supported version and returns the
 // new songbook id.
@@ -86,8 +90,16 @@ func (im *Importer) importSongbookSQLite(path string, progress Progress) (int64,
 	}
 	var max int
 	_ = src.QueryRow("SELECT count(*) FROM Songs").Scan(&max)
+	// only songbooks made by this program have the columns of the songs' own style and its picture
+	column := func(name string) string {
+		var n int
+		if src.QueryRow("SELECT count(*) FROM pragma_table_info('Songs') WHERE name = ?", name).Scan(&n) == nil && n > 0 {
+			return name
+		}
+		return "NULL"
+	}
 	rows, err := src.Query(`SELECT number,title,category,tune,words,music,song_text,notes,use_private,alignment_v,alignment_h,color,font,
-		info_color,info_font,ending_color,ending_font,use_background,background_name,background,count,date FROM Songs`)
+		info_color,info_font,ending_color,ending_font,use_background,background_name,background,count,date,` + column("style") + `,` + column("style_image") + `,` + column("style_image_name") + ` FROM Songs`)
 	if err != nil {
 		return 0, err
 	}
@@ -100,19 +112,21 @@ func (im *Importer) importSongbookSQLite(path string, progress Progress) (int64,
 			return err
 		}
 		stmt, err := tx.Prepare(`INSERT INTO Songs (songbook_id,number,title,category,tune,words,music,song_text,notes,use_private,alignment_v,alignment_h,
-			color,font,info_color,info_font,ending_color,ending_font,use_background,background_name,background,count,date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+			color,font,info_color,info_font,ending_color,ending_font,use_background,background_name,background,count,date,style) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		row := 0
 		for rows.Next() {
-			var vals [22]any
-			ptrs := make([]any, 22)
+			var vals [23]any
+			var image []byte
+			var imageName sql.NullString
+			ptrs := make([]any, 23)
 			for i := range vals {
 				ptrs[i] = &vals[i]
 			}
-			if err := rows.Scan(ptrs...); err != nil {
+			if err := rows.Scan(append(ptrs, &image, &imageName)...); err != nil {
 				return err
 			}
 			st := qt.ParseString(vals[6])
@@ -121,8 +135,29 @@ func (im *Importer) importSongbookSQLite(path string, progress Progress) (int64,
 			}
 			vals[6] = st
 			args := append([]any{sbid}, vals[:]...)
-			if _, err := stmt.Exec(args...); err != nil {
+			res, err := stmt.Exec(args...)
+			if err != nil {
 				return err
+			}
+			// the id of a picture means nothing outside the program it came from: it is taken in anew, or forgotten
+			if style := []byte(qt.ParseString(vals[22])); songs.ImageID(style) > 0 {
+				songID, err := res.LastInsertId()
+				if err != nil {
+					return err
+				}
+				var imgID int64
+				if len(image) > 0 && im.Songs != nil {
+					if imgID, err = im.Songs.AddImageTx(tx, songID, imageName.String, image); err != nil {
+						return err
+					}
+				}
+				var kept any
+				if b := songs.WithImageID(style, imgID); b != nil {
+					kept = string(b)
+				}
+				if _, err := tx.Exec("UPDATE Songs SET style = ? WHERE id = ?", kept, songID); err != nil {
+					return err
+				}
 			}
 			row++
 			if row%50 == 0 {
@@ -293,6 +328,35 @@ func (im *Importer) importSongbookXML(path string, progress Progress) (int64, er
 	return sbid, err
 }
 
+type chosenImage struct {
+	data []byte
+	name string
+}
+
+// chosenImages is the picture each song of a songbook has chosen for its background. Videos are not exported.
+func (im *Importer) chosenImages(songbookID int64) (map[int64]chosenImage, error) {
+	out := map[int64]chosenImage{}
+	if im.Songs == nil {
+		return out, nil
+	}
+	list, err := im.Songs.SongsOfBook(songbookID)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		m, ok := im.Songs.SongMedia(s.ID, songs.ImageID(s.Style))
+		if !ok || m.Video {
+			continue
+		}
+		data, err := im.Songs.MediaData(m.ID)
+		if err != nil {
+			return nil, fmt.Errorf("background of song %d: %w", s.Number, err)
+		}
+		out[s.ID] = chosenImage{data, m.Name}
+	}
+	return out, nil
+}
+
 // ExportSongbook writes a version 2 .sps SQLite file for the songbook.
 func (im *Importer) ExportSongbook(path string, songbookID int64, progress Progress) (string, error) {
 	if progress == nil {
@@ -319,7 +383,7 @@ func (im *Importer) ExportSongbook(path string, songbookID int64, progress Progr
 	stmts := []string{
 		"PRAGMA user_version = 2",
 		`CREATE TABLE 'SongBook' ('title' TEXT, 'info' TEXT)`,
-		`CREATE TABLE 'Songs' ('number' INTEGER, 'title' TEXT, 'category' INTEGER DEFAULT 0, 'tune' TEXT, 'words' TEXT, 'music' TEXT, 'song_text' TEXT, 'notes' TEXT, 'use_private' BOOL, 'alignment_v' INTEGER, 'alignment_h' INTEGER, 'color' INTEGER, 'font' TEXT, 'info_color' INTEGER, 'info_font' TEXT, 'ending_color' INTEGER, 'ending_font' TEXT, 'use_background' BOOL, 'background_name' TEXT, 'background' BLOB, 'count' INTEGER DEFAULT 0, 'date' TEXT)`,
+		`CREATE TABLE 'Songs' ('number' INTEGER, 'title' TEXT, 'category' INTEGER DEFAULT 0, 'tune' TEXT, 'words' TEXT, 'music' TEXT, 'song_text' TEXT, 'notes' TEXT, 'use_private' BOOL, 'alignment_v' INTEGER, 'alignment_h' INTEGER, 'color' INTEGER, 'font' TEXT, 'info_color' INTEGER, 'info_font' TEXT, 'ending_color' INTEGER, 'ending_font' TEXT, 'use_background' BOOL, 'background_name' TEXT, 'background' BLOB, 'count' INTEGER DEFAULT 0, 'date' TEXT, 'style' TEXT, 'style_image' BLOB, 'style_image_name' TEXT)`,
 	}
 	for _, s := range stmts {
 		if _, err := tx.Exec(s); err != nil {
@@ -331,31 +395,38 @@ func (im *Importer) ExportSongbook(path string, songbookID int64, progress Progr
 		tx.Rollback()
 		return "", err
 	}
-	rows, err := im.DB.Query(`SELECT number,title,category,tune,words,music,song_text,notes,use_private,alignment_v,alignment_h,color,font,info_color,info_font,
-		ending_color,ending_font,use_background,background_name,background,count,date FROM Songs WHERE songbook_id = ? ORDER BY number, id`, songbookID)
+	// read before the songs are walked through: the database has one connection
+	images, err := im.chosenImages(songbookID)
+	if err != nil {
+		tx.Rollback()
+		return "", err
+	}
+	rows, err := im.DB.Query(`SELECT id,number,title,category,tune,words,music,song_text,notes,use_private,alignment_v,alignment_h,color,font,info_color,info_font,
+		ending_color,ending_font,use_background,background_name,background,count,date,style FROM Songs WHERE songbook_id = ? ORDER BY number, id`, songbookID)
 	if err != nil {
 		tx.Rollback()
 		return "", err
 	}
 	defer rows.Close()
 	stmt, err := tx.Prepare(`INSERT INTO Songs (number,title,category,tune,words,music,song_text,notes,use_private,alignment_v,alignment_h,color,font,info_color,info_font,
-		ending_color,ending_font,use_background,background_name,background,count,date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+		ending_color,ending_font,use_background,background_name,background,count,date,style,style_image,style_image_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		tx.Rollback()
 		return "", err
 	}
 	n := 0
 	for rows.Next() {
-		var vals [22]any
-		ptrs := make([]any, 22)
+		var id int64
+		var vals [23]any
+		ptrs := make([]any, 23)
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
-		if err := rows.Scan(ptrs...); err != nil {
+		if err := rows.Scan(append([]any{&id}, ptrs...)...); err != nil {
 			tx.Rollback()
 			return "", err
 		}
-		if _, err := stmt.Exec(vals[:]...); err != nil {
+		if _, err := stmt.Exec(append(vals[:], images[id].data, images[id].name)...); err != nil {
 			tx.Rollback()
 			return "", err
 		}

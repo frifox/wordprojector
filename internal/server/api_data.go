@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"slices"
 	"bytes"
 	"errors"
@@ -182,18 +183,16 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/songs", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Song       songs.Song `json:"song"`
-			Background string     `json:"background"` // path of a new background image
+			MediaDraft string     `json:"mediaDraft"` // the pool of backgrounds filled while the song was new
 		}
 		if err := readJSON(r, &in); err != nil {
 			writeErr(w, 400, err)
 			return
 		}
-		bg, err := loadBackground(in.Background)
-		if err != nil {
-			writeErr(w, 400, err)
-			return
+		id, err := s.Engine.Songs.Insert(in.Song)
+		if err == nil {
+			err = s.Engine.Songs.AdoptDraft(in.MediaDraft, id)
 		}
-		id, err := s.Engine.Songs.Insert(in.Song, bg)
 		if err != nil {
 			writeErr(w, 500, err)
 			return
@@ -204,22 +203,14 @@ func (s *Server) routes() {
 	m.HandleFunc("PUT /api/songs/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := pathID(r, "id")
 		var in struct {
-			Song       songs.Song `json:"song"`
-			Background string     `json:"background"`
-			ClearBackground bool  `json:"clearBackground"`
+			Song songs.Song `json:"song"`
 		}
 		if err := readJSON(r, &in); err != nil {
 			writeErr(w, 400, err)
 			return
 		}
 		in.Song.ID = id
-		keep := in.Background == "" && !in.ClearBackground
-		bg, err := loadBackground(in.Background)
-		if err != nil {
-			writeErr(w, 400, err)
-			return
-		}
-		if err := s.Engine.Songs.Update(in.Song, bg, keep); err != nil {
+		if err := s.Engine.Songs.Update(in.Song); err != nil {
 			writeErr(w, 500, err)
 			return
 		}
@@ -236,15 +227,7 @@ func (s *Server) routes() {
 		s.notify("songs")
 		ok(w)
 	})
-	m.HandleFunc("GET /api/bg/song/{id}", func(w http.ResponseWriter, r *http.Request) {
-		id, _ := pathID(r, "id")
-		b, err := s.Engine.Songs.Background(id)
-		if err != nil || len(b) == 0 {
-			http.NotFound(w, r)
-			return
-		}
-		serveImage(w, r, b)
-	})
+	s.songMediaRoutes()
 
 	// bibles
 	m.HandleFunc("GET /api/bibles", func(w http.ResponseWriter, r *http.Request) { s.list(w, s.Engine.Bibles.List) })
@@ -881,6 +864,7 @@ func (s *Server) routes() {
 
 	m.HandleFunc("GET /api/download", s.download)
 	m.HandleFunc("POST /api/upload", s.upload)
+	m.HandleFunc("POST /api/upload/discard", s.discardUploads)
 
 	s.liveRoutes()
 	s.manageRoutes()
@@ -1159,9 +1143,24 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := s.uploadsDir()
+	// files that are only passing through get a folder of their own, so removing them touches nothing else
+	if r.URL.Query().Get("temp") == "1" {
+		d, err := os.MkdirTemp(dir, tempUploadPrefix+"*")
+		if err != nil {
+			writeErr(w, 500, err)
+			return
+		}
+		dir = d
+	}
 	var paths []string
-	for _, fhs := range r.MultipartForm.File {
-		for _, fh := range fhs {
+	// "file0", "file1", ...: answered in the order they were sent
+	keys := make([]string, 0, len(r.MultipartForm.File))
+	for k := range r.MultipartForm.File {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b)) })
+	for _, k := range keys {
+		for _, fh := range r.MultipartForm.File[k] {
 			f, err := fh.Open()
 			if err != nil {
 				continue
@@ -1193,6 +1192,30 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		paths = []string{}
 	}
 	writeJSON(w, map[string]any{"paths": paths})
+}
+
+const tempUploadPrefix = "temp-"
+
+// discardUploads removes files that were uploaded as temporary ones, and their folder once it is empty.
+func (s *Server) discardUploads(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Paths []string `json:"paths"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	root := filepath.Clean(s.uploadsDir())
+	for _, p := range in.Paths {
+		p = filepath.Clean(p)
+		dir := filepath.Dir(p)
+		if filepath.Dir(dir) != root || !strings.HasPrefix(filepath.Base(dir), tempUploadPrefix) {
+			continue
+		}
+		_ = os.Remove(p)
+		_ = os.Remove(dir) // fails while other files are in it
+	}
+	ok(w)
 }
 
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {

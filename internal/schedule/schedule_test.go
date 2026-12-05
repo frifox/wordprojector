@@ -6,7 +6,6 @@ import (
 
 	"wordprojector/internal/announce"
 	"wordprojector/internal/media"
-	"wordprojector/internal/qt"
 	"wordprojector/internal/slides"
 	"wordprojector/internal/songs"
 )
@@ -21,7 +20,7 @@ func TestRoundTrip(t *testing.T) {
 	s.NewFile()
 	s.Add(Item{Type: "bible", Name: "Gen 1:1", Bible: &BibleRef{VerseIDs: "B001C001V001", Caption: "Genesis 1:1", CaptionLong: "Genesis 1:1 In the beginning"}})
 	sg := songs.NewSong()
-	sg.ID, sg.Number, sg.Title, sg.Text, sg.SongbookName, sg.Font = 5, 12, "Amazing Grace", "Verse 1\nAmazing grace", "Hymns", qt.DefaultFont(40)
+	sg.ID, sg.Number, sg.Title, sg.Text, sg.SongbookName, sg.Style = 5, 12, "Amazing Grace", "Verse 1\nAmazing grace", "Hymns", []byte(`{"textFont":{"pointSize":40}}`)
 	s.Add(Item{Type: "song", Name: "12 Amazing Grace", Song: &sg})
 	key := s.SetBlob([]byte("jpegdata"))
 	s.Blobs[key+":full"], s.Blobs[key+":small"], s.Blobs[key+":prev"] = []byte("full"), []byte("small"), []byte("prev")
@@ -46,7 +45,7 @@ func TestRoundTrip(t *testing.T) {
 	if items[0].Type != "announce" || items[0].Announce.Title != "Picnic" {
 		t.Fatalf("order: %+v", items[0])
 	}
-	if items[2].Song == nil || items[2].Song.Title != "Amazing Grace" || items[2].Song.Font.PointSize != 40 || items[2].Song.Number != 12 {
+	if items[2].Song == nil || items[2].Song.Title != "Amazing Grace" || string(items[2].Song.Style) != `{"textFont":{"pointSize":40}}` || items[2].Song.Number != 12 {
 		t.Fatalf("song: %+v", items[2].Song)
 	}
 	if items[3].Slideshow == nil || len(items[3].Slideshow.Slides) != 1 || items[3].Slideshow.Slides[0].Temp == "" {

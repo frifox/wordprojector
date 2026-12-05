@@ -34,6 +34,16 @@ window.addEventListener('keydown', (e) => {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
 
+// A file dragged in from outside and let go where nothing takes it is not opened in place of the app.
+for (const type of ['dragover', 'drop']) {
+  window.addEventListener(type, (ev) => {
+    const e = ev as DragEvent;
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'none';
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

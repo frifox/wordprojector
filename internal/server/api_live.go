@@ -3,7 +3,6 @@ package server
 import (
 	"log"
 	"net/http"
-	"strconv"
 	"time"
 
 	"wordprojector/internal/announce"
@@ -159,10 +158,8 @@ func (s *Server) liveRoutes() {
 		case "song":
 			if it.Song != nil {
 				key := ""
-				if it.Song.HasBackground && it.Song.ID > 0 {
-					if _, has := e.Schedule.Blob("song:" + strconv.FormatInt(it.Song.ID, 10) + ":" + it.Song.BackgroundName); has {
-						key = "song:" + strconv.FormatInt(it.Song.ID, 10) + ":" + it.Song.BackgroundName
-					}
+				if _, has := e.Schedule.Blob(schedule.SongBlobKey(*it.Song)); has {
+					key = schedule.SongBlobKey(*it.Song)
 				}
 				e.ShowSong(*it.Song, 0, key)
 			}

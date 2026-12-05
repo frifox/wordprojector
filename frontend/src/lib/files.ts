@@ -12,7 +12,10 @@ export interface FileFilter {
  * input otherwise (the files are uploaded and server paths returned).
  */
 /** Whether a file name is a video file, by its extension. */
-export const isVideoName = (name: string) => VIDEO_PATTERN.split(';').some((p) => name.toLowerCase().endsWith(p.slice(1)));
+export const isVideoName = (name: string) => matches(name, VIDEO_PATTERN);
+/** Whether a file name is a picture, by its extension. */
+export const isImageName = (name: string) => matches(name, imageFilter.pattern);
+const matches = (name: string, pattern: string) => pattern.split(';').some((p) => name.toLowerCase().endsWith(p.slice(1)));
 
 export function pickFiles(desktop: boolean, title: string, filters: FileFilter[], multiple: boolean): Promise<string[]> {
   if (pickerActive()) return Promise.resolve([]); // one dialog at a time

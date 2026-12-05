@@ -204,38 +204,53 @@ function ScaleField({ value, onChange }: { value?: number; onChange: (n: number)
   );
 }
 
-function TextProps({ title, v, onChange, onPreview }: { title: string; v: TextSettings; onChange: (p: Partial<TextSettings>) => void; onPreview?: (p: Partial<TextSettings> | null) => void }) {
+/**
+ * Puts something around one option of a form: the song editor lets each be set for the song. An option that is a
+ * check box is also described by flag, to be drawn some other way.
+ */
+export type OptionWrap = (key: string, node: React.ReactNode, flag?: { label: string; value: boolean; set: (v: boolean) => void }) => React.ReactNode;
+const asIs: OptionWrap = (_, node) => node;
+/** Bold and italic as options of their own, where options are wrapped. */
+const styleWrap = (wrap: OptionWrap, font: string) => (wrap === asIs ? undefined : (part: string, node: React.ReactNode) => wrap(`${font}.${part}`, node));
+
+function TextProps({ title, v, onChange, onPreview, wrap = asIs }: { title: string; v: TextSettings; onChange: (p: Partial<TextSettings>) => void; onPreview?: (p: Partial<TextSettings> | null) => void; wrap?: OptionWrap }) {
   return (
     <fieldset className="group"><legend>{title}</legend>
-      <div className="row"><FontPicker noStyle value={v.textFont} onChange={(f) => onChange({ textFont: f })} onPreview={onPreview && ((f) => onPreview(f && { textFont: f }))}color={
-        <ScaleField value={v.scaleH} onChange={(n) => onChange({ scaleH: n })} />
+      <div className="row"><FontPicker noStyle wrap={(part, node) => wrap(`textFont.${part}`, node)} value={v.textFont} onChange={(f) => onChange({ textFont: f })} onPreview={onPreview && ((f) => onPreview(f && { textFont: f }))} color={
+        wrap('scaleH', <ScaleField value={v.scaleH} onChange={(n) => onChange({ scaleH: n })} />)
       } /></div>
-      <div className="row" style={{ marginTop: 6 }}><ColorField bare value={v.textColor} onChange={(c) => onChange({ textColor: c })} /><FontStyleButtons value={v.textFont} onChange={(f) => onChange({ textFont: f })} /><AlignGroup axis="h" value={v.alignH} onChange={(x) => onChange({ alignH: x })} /><AlignGroup axis="v" h={v.alignH} value={v.alignV} onChange={(x) => onChange({ alignV: x })} /></div>
+      <div className="row" style={{ marginTop: 6 }}>
+        {wrap('textColor', <ColorField bare value={v.textColor} onChange={(c) => onChange({ textColor: c })} />)}
+        <FontStyleButtons wrap={styleWrap(wrap, 'textFont')} value={v.textFont} onChange={(f) => onChange({ textFont: f })} />
+        {wrap('alignH', <AlignGroup axis="h" value={v.alignH} onChange={(x) => onChange({ alignH: x })} />)}
+        {wrap('alignV', <AlignGroup axis="v" h={v.alignH} value={v.alignV} onChange={(x) => onChange({ alignV: x })} />)}
+      </div>
     </fieldset>
   );
 }
 
-function ScreenUse({ use, pos, onChange }: { use: number; pos: number; onChange: (p: { screenUse?: number; screenPosition?: number }) => void }) {
+function ScreenUse({ use, pos, onChange, wrap = asIs }: { use: number; pos: number; onChange: (p: { screenUse?: number; screenPosition?: number }) => void; wrap?: OptionWrap }) {
   return (
     <fieldset className="group"><legend>{t('Amount Of Screen To Use')}</legend>
-      <div className="row"><span>{t('Vertical Screen Use:')}</span><input type="number" min={10} max={100} value={use} style={{ width: 60 }} onChange={(e) => onChange({ screenUse: Math.max(10, Math.min(100, Number(e.target.value) || 100)) })} /><span>%</span>
+      <div className="row"><span>{t('Vertical Screen Use:')}</span>
+        {wrap('screenUse', <span className="row"><input type="number" min={10} max={100} value={use} style={{ width: 60 }} onChange={(e) => onChange({ screenUse: Math.max(10, Math.min(100, Number(e.target.value) || 100)) })} /><span>%</span></span>)}
         {/* the block fills the whole height at 100%, so there is nothing to position */}
-        <IconChoice value={pos} disabled={use >= 100} onChange={(x) => onChange({ screenPosition: x })} items={[{ value: 0, label: t('Top of screen'), icon: POSITION_ICONS.screenTop }, { value: 2, label: t('Center of screen'), icon: POSITION_ICONS.screenCenter }, { value: 1, label: t('Bottom of screen'), icon: POSITION_ICONS.screenBottom }]} /></div>
+        {wrap('screenPosition', <IconChoice value={pos} disabled={use >= 100 && wrap === asIs} onChange={(x) => onChange({ screenPosition: x })} items={[{ value: 0, label: t('Top of screen'), icon: POSITION_ICONS.screenTop }, { value: 2, label: t('Center of screen'), icon: POSITION_ICONS.screenCenter }, { value: 1, label: t('Bottom of screen'), icon: POSITION_ICONS.screenBottom }]} />)}</div>
     </fieldset>
   );
 }
 
-function AddBk({ add, rec, padding, opacity, onChange }: { add: boolean; rec: string; padding: number; opacity: number; onChange: (p: { addBkColorToText?: boolean; textRecBkColor?: string; bkPadding?: number; bkOpacity?: number }) => void }) {
+function AddBk({ add, rec, padding, opacity, onChange, wrap = asIs }: { add: boolean; rec: string; padding: number; opacity: number; onChange: (p: { addBkColorToText?: boolean; textRecBkColor?: string; bkPadding?: number; bkOpacity?: number }) => void; wrap?: OptionWrap }) {
   return (
-    <fieldset className="group"><legend><label className="chk"><input type="checkbox" checked={add} onChange={(e) => onChange({ addBkColorToText: e.target.checked })} />{t('Add Background to Text')}</label></legend>
+    <fieldset className="group"><legend>{wrap('addBkColorToText', <label className="chk"><input type="checkbox" checked={add} onChange={(e) => onChange({ addBkColorToText: e.target.checked })} />{t('Add Background to Text')}</label>, { label: t('Add Background to Text'), value: add, set: (x) => onChange({ addBkColorToText: x }) })}</legend>
       <div className="row">
-        <ColorField bare value={rec} onChange={(c) => onChange({ textRecBkColor: c })} />
+        {wrap('textRecBkColor', <ColorField bare value={rec} onChange={(c) => onChange({ textRecBkColor: c })} />)}
         <span className="muted" style={{ marginLeft: 10 }}>{t('Padding:')}</span>
-        <input type="number" min={0} max={500} value={padding} style={{ width: 64 }} title={t('Space above and below the text, inside the background color. It is relative to the screen height.')}
-          onChange={(e) => onChange({ bkPadding: Math.max(0, Math.min(500, Math.round(Number(e.target.value) || 0))) })} />
+        {wrap('bkPadding', <input type="number" min={0} max={500} value={padding} style={{ width: 64 }} title={t('Space above and below the text, inside the background color. It is relative to the screen height.')}
+          onChange={(e) => onChange({ bkPadding: Math.max(0, Math.min(500, Math.round(Number(e.target.value) || 0))) })} />)}
         <span className="muted" style={{ marginLeft: 10 }}>{t('Opacity:')}</span>
-        <input type="number" min={0} max={100} value={opacity} style={{ width: 64 }} title={t('How opaque the background color is, in percent.')}
-          onChange={(e) => onChange({ bkOpacity: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) })} />
+        {wrap('bkOpacity', <input type="number" min={0} max={100} value={opacity} style={{ width: 64 }} title={t('How opaque the background color is, in percent.')}
+          onChange={(e) => onChange({ bkOpacity: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) })} />)}
         <span className="muted">%</span>
       </div>
     </fieldset>
@@ -259,31 +274,31 @@ export function BiblePage({ v, onChange, onPreview }: { v: BibleSettings; onChan
   );
 }
 
-export function SongPage({ v, onChange, onPreview }: { v: SongSettings; onChange: (p: Partial<SongSettings>) => void; onPreview?: (p: Partial<SongSettings> | null) => void }) {
+export function SongPage({ v, onChange, onPreview, wrap = asIs }: { v: SongSettings; onChange: (p: Partial<SongSettings>) => void; onPreview?: (p: Partial<SongSettings> | null) => void; wrap?: OptionWrap }) {
   return (
     <div className="col" style={{ gap: 2 }}>
-      <TextProps title={t('Text')} v={v} onChange={onChange} onPreview={onPreview} />
+      <TextProps title={t('Text')} v={v} onChange={onChange} onPreview={onPreview} wrap={wrap} />
       <fieldset className="group"><legend>{t('Caption')}</legend>
-        <div className="row"><FontPicker noStyle value={v.infoFont} onChange={(f) => onChange({ infoFont: f })} color={<ScaleField value={v.infoScaleH} onChange={(n) => onChange({ infoScaleH: n })} />} onPreview={onPreview && ((f) => onPreview(f && { infoFont: f }))} /></div>
-        <div className="row" style={{ marginTop: 6 }}><ColorField bare value={v.infoColor} onChange={(c) => onChange({ infoColor: c })} /><FontStyleButtons value={v.infoFont} onChange={(f) => onChange({ infoFont: f })} /><IconChoice value={v.infoAlign} onChange={(x) => onChange({ infoAlign: x })} items={[{ value: 0, label: t('Above Text'), icon: POSITION_ICONS.above }, { value: 1, label: t('Below Text'), icon: POSITION_ICONS.below }]} /></div>
+        <div className="row"><FontPicker noStyle wrap={(part, node) => wrap(`infoFont.${part}`, node)} value={v.infoFont} onChange={(f) => onChange({ infoFont: f })} color={wrap('infoScaleH', <ScaleField value={v.infoScaleH} onChange={(n) => onChange({ infoScaleH: n })} />)} onPreview={onPreview && ((f) => onPreview(f && { infoFont: f }))} /></div>
+        <div className="row" style={{ marginTop: 6 }}>{wrap('infoColor', <ColorField bare value={v.infoColor} onChange={(c) => onChange({ infoColor: c })} />)}<FontStyleButtons wrap={styleWrap(wrap, 'infoFont')} value={v.infoFont} onChange={(f) => onChange({ infoFont: f })} />{wrap('infoAlign', <IconChoice value={v.infoAlign} onChange={(x) => onChange({ infoAlign: x })} items={[{ value: 0, label: t('Above Text'), icon: POSITION_ICONS.above }, { value: 1, label: t('Below Text'), icon: POSITION_ICONS.below }]} />)}</div>
         <div className="col" style={{ gap: 2, marginTop: 4, alignItems: 'flex-start' }}>
-          <label className="chk"><input type="checkbox" checked={v.showStanzaTitle} onChange={(e) => onChange({ showStanzaTitle: e.target.checked })} />{t('Show Stanza Title')}</label>
-          <label className="chk"><input type="checkbox" checked={v.showKey} onChange={(e) => onChange({ showKey: e.target.checked })} />{t('Show Song Key')}</label>
-          <label className="chk"><input type="checkbox" checked={v.showNumber} onChange={(e) => onChange({ showNumber: e.target.checked })} />{t('Show Song Number')}</label>
+          {wrap('showStanzaTitle', <label className="chk"><input type="checkbox" checked={v.showStanzaTitle} onChange={(e) => onChange({ showStanzaTitle: e.target.checked })} />{t('Show Stanza Title')}</label>, { label: t('Show Stanza Title'), value: v.showStanzaTitle, set: (x) => onChange({ showStanzaTitle: x }) })}
+          {wrap('showKey', <label className="chk"><input type="checkbox" checked={v.showKey} onChange={(e) => onChange({ showKey: e.target.checked })} />{t('Show Song Key')}</label>, { label: t('Show Song Key'), value: v.showKey, set: (x) => onChange({ showKey: x }) })}
+          {wrap('showNumber', <label className="chk"><input type="checkbox" checked={v.showNumber} onChange={(e) => onChange({ showNumber: e.target.checked })} />{t('Show Song Number')}</label>, { label: t('Show Song Number'), value: v.showNumber, set: (x) => onChange({ showNumber: x }) })}
         </div>
       </fieldset>
-      <fieldset className="group"><legend><label className="chk"><input type="checkbox" checked={v.showEnding} onChange={(e) => onChange({ showEnding: e.target.checked })} />{t('Show Song Ending')}</label></legend>
-        <div className="row"><FontPicker noStyle value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} color={<ScaleField value={v.endingScaleH} onChange={(n) => onChange({ endingScaleH: n })} />} onPreview={onPreview && ((f) => onPreview(f && { endingFont: f }))} /></div>
+      <fieldset className="group"><legend>{wrap('showEnding', <label className="chk"><input type="checkbox" checked={v.showEnding} onChange={(e) => onChange({ showEnding: e.target.checked })} />{t('Show Song Ending')}</label>, { label: t('Show Song Ending'), value: v.showEnding, set: (x) => onChange({ showEnding: x }) })}</legend>
+        <div className="row"><FontPicker noStyle wrap={(part, node) => wrap(`endingFont.${part}`, node)} value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} color={wrap('endingScaleH', <ScaleField value={v.endingScaleH} onChange={(n) => onChange({ endingScaleH: n })} />)} onPreview={onPreview && ((f) => onPreview(f && { endingFont: f }))} /></div>
         <div className="row" style={{ marginTop: 6 }}>
-          <ColorField bare value={v.endingColor} onChange={(c) => onChange({ endingColor: c })} /><FontStyleButtons value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} />
-          <IconChoice value={v.endingPosition} onChange={(x) => onChange({ endingPosition: x })} items={[{ value: 0, label: t('Below Song Text'), icon: POSITION_ICONS.belowText }, { value: 1, label: t('Bottom of Screen'), icon: POSITION_ICONS.bottomOfScreen }]} />
+          {wrap('endingColor', <ColorField bare value={v.endingColor} onChange={(c) => onChange({ endingColor: c })} />)}<FontStyleButtons wrap={styleWrap(wrap, 'endingFont')} value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} />
+          {wrap('endingPosition', <IconChoice value={v.endingPosition} onChange={(x) => onChange({ endingPosition: x })} items={[{ value: 0, label: t('Below Song Text'), icon: POSITION_ICONS.belowText }, { value: 1, label: t('Bottom of Screen'), icon: POSITION_ICONS.bottomOfScreen }]} />)}
         </div>
         <div className="row" style={{ marginTop: 4 }}>
-          <span>{t('Type:')}</span><Select value={v.endingType} options={['*   *   *', '-   -   -', '°   °   °', '•   •   •', '●   ●   ●', '▪   ▪   ▪', '■   ■   ■']} onChange={(x) => onChange({ endingType: x })} />
+          <span>{t('Type:')}</span>{wrap('endingType', <Select value={v.endingType} options={['*   *   *', '-   -   -', '°   °   °', '•   •   •', '●   ●   ●', '▪   ▪   ▪', '■   ■   ■']} onChange={(x) => onChange({ endingType: x })} />)}
         </div>
       </fieldset>
-      <AddBk add={v.addBkColorToText} rec={v.textRecBkColor} padding={v.bkPadding ?? 10} opacity={v.bkOpacity ?? 100} onChange={onChange} />
-      <ScreenUse use={v.screenUse} pos={v.screenPosition} onChange={onChange} />
+      <AddBk wrap={wrap} add={v.addBkColorToText} rec={v.textRecBkColor} padding={v.bkPadding ?? 10} opacity={v.bkOpacity ?? 100} onChange={onChange} />
+      <ScreenUse wrap={wrap} use={v.screenUse} pos={v.screenPosition} onChange={onChange} />
     </div>
   );
 }

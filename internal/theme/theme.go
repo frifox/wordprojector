@@ -4,6 +4,7 @@ package theme
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -91,6 +92,54 @@ type Song struct {
 	TextRecBKColor   string  `json:"textRecBkColor"`
 	BkPadding        int     `json:"bkPadding"` // space above and below the text inside its background color
 	BkOpacity        int     `json:"bkOpacity"` // how opaque that color is, percent
+}
+
+// With is the song look with the options of style (a JSON object with the names of Song, a font possibly with only
+// some of its parts) in place of the theme's. The text effects are always the theme's.
+func (s Song) With(style []byte) Song {
+	if len(style) == 0 {
+		return s
+	}
+	out := s
+	// an option that does not fit is skipped; the others still apply
+	_ = json.Unmarshal(style, &out)
+	out.UseShadow, out.UseBlurShadow = s.UseShadow, s.UseBlurShadow
+	return out
+}
+
+// WithSongBackground is the theme with the background options of a song's style in place of its own: backgroundColor,
+// backgroundOpacity, useBackground, backgroundFit. image is the picture or video the song chose from its own pool (0:
+// none, the theme's picture is used).
+func (t Theme) WithSongBackground(style []byte) (out Theme, image int64) {
+	out = t
+	var o struct {
+		BackgroundColor   *string `json:"backgroundColor"`
+		BackgroundOpacity *int    `json:"backgroundOpacity"`
+		UseBackground     *bool   `json:"useBackground"`
+		BackgroundFit     *int    `json:"backgroundFit"`
+		ImageID           int64   `json:"imageId"`
+	}
+	if len(style) == 0 {
+		return out, 0
+	}
+	_ = json.Unmarshal(style, &o)
+	if o.BackgroundColor != nil {
+		out.BackgroundColor = *o.BackgroundColor
+	}
+	if o.BackgroundOpacity != nil {
+		out.BackgroundOpacity = percent(*o.BackgroundOpacity)
+	}
+	if o.UseBackground == nil {
+		return out, 0 // the choice of a picture and its scaling go with the option to have one
+	}
+	out.Passive.UseBackground = *o.UseBackground
+	if !*o.UseBackground {
+		return out, 0
+	}
+	if o.BackgroundFit != nil {
+		out.Passive.BackgroundFit = *o.BackgroundFit
+	}
+	return out, o.ImageID
 }
 
 // Theme is the look of Bible, song and announcement slides, the same on every display. The database keeps one row

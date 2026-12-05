@@ -2,6 +2,7 @@ package songs
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"wordprojector/internal/db"
-	"wordprojector/internal/qt"
 	"wordprojector/internal/translit"
 )
 
@@ -22,7 +22,7 @@ type Songbook struct {
 	Info string `json:"info"`
 }
 
-// Song is one song. Background image bytes are not included; use Background().
+// Song is one song.
 type Song struct {
 	ID            int64   `json:"id"`
 	SongbookID    int64   `json:"songbookId"`
@@ -35,30 +35,40 @@ type Song struct {
 	MusicBy       string  `json:"musicBy"`
 	Text          string  `json:"text,omitempty"`
 	Notes         string  `json:"notes"`
-	UsePrivate    bool    `json:"usePrivate"`
-	AlignV        int     `json:"alignV"`
-	AlignH        int     `json:"alignH"`
-	Color         string  `json:"color"`
-	Font          qt.Font `json:"font"`
-	InfoColor     string  `json:"infoColor"`
-	InfoFont      qt.Font `json:"infoFont"`
-	EndingColor   string  `json:"endingColor"`
-	EndingFont    qt.Font `json:"endingFont"`
-	UseBackground bool    `json:"useBackground"`
-	BackgroundName string `json:"backgroundName"`
-	HasBackground bool    `json:"hasBackground"`
+	// Style holds the options of the theme's song look this song sets for itself, as a JSON object with the names
+	// of theme.Song (see theme.Song.With). Options that are not in it follow the theme.
+	Style         json.RawMessage `json:"style,omitempty"`
 	Count         int     `json:"count"`
 	Date          string  `json:"date"`
 }
 
-// NewSong returns a song with the original program's defaults.
+// NewSong returns a new song with the defaults.
 func NewSong() Song {
-	return Song{Number: 1, AlignV: 1, AlignH: 1, Color: "#ffffff", Font: qt.DefaultFont(28),
-		InfoColor: "#ffffff", InfoFont: qt.DefaultFont(28), EndingColor: "#ffffff", EndingFont: qt.DefaultFont(28)}
+	return Song{Number: 1}
+}
+
+// CleanStyle is a song's style as it is kept: a JSON object with something in it, else nil.
+func CleanStyle(b []byte) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil || len(m) == 0 {
+		return nil
+	}
+	return json.RawMessage(b)
+}
+
+func styleArg(s Song) any {
+	if b := CleanStyle(s.Style); b != nil {
+		return string(b)
+	}
+	return nil
 }
 
 // Repo is the songs repository.
-type Repo struct{ DB *db.DB }
+// With Dir set, the background pictures and videos of the songs live as files there (see media.go).
+type Repo struct {
+	DB  *db.DB
+	Dir string
+}
 
 // ---- songbooks ------------------------------------------------------------
 
@@ -110,6 +120,9 @@ func (r *Repo) UpdateSongbook(id int64, name, info string) error {
 }
 
 func (r *Repo) DeleteSongbook(id int64) error {
+	if err := r.removeMedia("song_id IN (SELECT id FROM Songs WHERE songbook_id = ?)", id); err != nil {
+		return err
+	}
 	return r.DB.Tx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM Songbooks WHERE id = ?", id); err != nil {
 			return err
@@ -122,8 +135,7 @@ func (r *Repo) DeleteSongbook(id int64) error {
 // ---- songs ----------------------------------------------------------------
 
 const songCols = `s.id, s.songbook_id, s.number, s.title, s.category, s.tune, s.words, s.music, s.song_text, s.notes,
- s.use_private, s.alignment_v, s.alignment_h, s.color, s.font, s.info_color, s.info_font, s.ending_color, s.ending_font,
- s.use_background, s.background_name, (s.background IS NOT NULL AND length(s.background) > 0), s.count, s.date, COALESCE(b.name,'')`
+ s.style, s.count, s.date, COALESCE(b.name,'')`
 
 // lenientInt is a nullable integer column that also accepts what other programs leave in it: an empty or
 // non-numeric text counts as NULL instead of failing the scan (and with it the whole song list).
@@ -159,16 +171,12 @@ func scanSong(sc interface{ Scan(...any) error }, withText bool) (Song, error) {
 	var (
 		sbid, number, category                       lenientInt
 		title, tune, words, music, text, notes, date sql.NullString
-		usePrivate, useBack, hasBack                 any
-		alignV, alignH                               lenientInt
-		color, infoColor, endingColor                lenientInt
-		font, infoFont, endingFont, backName         sql.NullString
+		style                                        sql.NullString
 		count                                        lenientInt
 		sbname                                       sql.NullString
 	)
 	err := sc.Scan(&s.ID, &sbid, &number, &title, &category, &tune, &words, &music, &text, &notes,
-		&usePrivate, &alignV, &alignH, &color, &font, &infoColor, &infoFont, &endingColor, &endingFont,
-		&useBack, &backName, &hasBack, &count, &date, &sbname)
+		&style, &count, &date, &sbname)
 	if err != nil {
 		return s, err
 	}
@@ -181,34 +189,7 @@ func scanSong(sc interface{ Scan(...any) error }, withText bool) (Song, error) {
 		s.Text = text.String
 	}
 	s.Notes = notes.String
-	s.UsePrivate = qt.ParseBool(usePrivate)
-	if alignV.Valid {
-		s.AlignV = int(alignV.Int64)
-	}
-	if alignH.Valid {
-		s.AlignH = int(alignH.Int64)
-	}
-	if color.Valid {
-		s.Color = qt.RGBToHex(color.Int64)
-	}
-	if f, ok := qt.ParseFont(font.String); ok {
-		s.Font = f
-	}
-	if infoColor.Valid {
-		s.InfoColor = qt.RGBToHex(infoColor.Int64)
-	}
-	if f, ok := qt.ParseFont(infoFont.String); ok {
-		s.InfoFont = f
-	}
-	if endingColor.Valid {
-		s.EndingColor = qt.RGBToHex(endingColor.Int64)
-	}
-	if f, ok := qt.ParseFont(endingFont.String); ok {
-		s.EndingFont = f
-	}
-	s.UseBackground = qt.ParseBool(useBack)
-	s.BackgroundName = backName.String
-	s.HasBackground = qt.ParseBool(hasBack)
+	s.Style = CleanStyle([]byte(style.String))
 	s.Count = int(count.Int64)
 	s.Date = date.String
 	s.SongbookName = sbname.String
@@ -257,36 +238,17 @@ func (r *Repo) SongsOfBook(songbookID int64) ([]Song, error) {
 	return out, rows.Err()
 }
 
-// Background returns the private background image (JPEG bytes) of a song.
-func (r *Repo) Background(id int64) ([]byte, error) {
-	var b []byte
-	err := r.DB.QueryRow("SELECT background FROM Songs WHERE id = ?", id).Scan(&b)
-	return b, err
-}
-
-// SetBackground stores a private background image for a song.
-func (r *Repo) SetBackground(id int64, name string, jpeg []byte) error {
-	return r.DB.Tx(func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE Songs SET background_name = ?, background = ? WHERE id = ?", name, jpeg, id)
-		return err
-	})
-}
-
 func songArgs(s Song) []any {
 	return []any{s.SongbookID, s.Number, strings.TrimSpace(s.Title), s.Category, s.Tune, s.WordsBy, s.MusicBy,
-		strings.TrimSpace(strings.ReplaceAll(s.Text, "\r\n", "\n")), s.Notes, s.UsePrivate, s.AlignV, s.AlignH,
-		qt.HexToRGB(s.Color), s.Font.String(), qt.HexToRGB(s.InfoColor), s.InfoFont.String(),
-		qt.HexToRGB(s.EndingColor), s.EndingFont.String(), s.UseBackground, s.BackgroundName}
+		strings.TrimSpace(strings.ReplaceAll(s.Text, "\r\n", "\n")), s.Notes, styleArg(s)}
 }
 
-// Insert adds a new song and returns its id. background may be nil.
-func (r *Repo) Insert(s Song, background []byte) (int64, error) {
+// Insert adds a new song and returns its id.
+func (r *Repo) Insert(s Song) (int64, error) {
 	var id int64
 	err := r.DB.Tx(func(tx *sql.Tx) error {
-		args := append(songArgs(s), background)
-		res, err := tx.Exec(`INSERT INTO Songs (songbook_id,number,title,category,tune,words,music,song_text,notes,
-			use_private,alignment_v,alignment_h,color,font,info_color,info_font,ending_color,ending_font,use_background,background_name,background)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+		res, err := tx.Exec(`INSERT INTO Songs (songbook_id,number,title,category,tune,words,music,song_text,notes,style)
+			VALUES (?,?,?,?,?,?,?,?,?,?)`, songArgs(s)...)
 		if err != nil {
 			return err
 		}
@@ -296,25 +258,20 @@ func (r *Repo) Insert(s Song, background []byte) (int64, error) {
 	return id, err
 }
 
-// Update saves an existing song. When keepBackground is true the stored image is left alone.
-func (r *Repo) Update(s Song, background []byte, keepBackground bool) error {
+// Update saves an existing song.
+func (r *Repo) Update(s Song) error {
 	return r.DB.Tx(func(tx *sql.Tx) error {
-		if keepBackground {
-			args := append(songArgs(s), s.ID)
-			_, err := tx.Exec(`UPDATE Songs SET songbook_id=?,number=?,title=?,category=?,tune=?,words=?,music=?,song_text=?,notes=?,
-				use_private=?,alignment_v=?,alignment_h=?,color=?,font=?,info_color=?,info_font=?,ending_color=?,ending_font=?,
-				use_background=?,background_name=? WHERE id = ?`, args...)
-			return err
-		}
-		args := append(songArgs(s), background, s.ID)
-		_, err := tx.Exec(`UPDATE Songs SET songbook_id=?,number=?,title=?,category=?,tune=?,words=?,music=?,song_text=?,notes=?,
-			use_private=?,alignment_v=?,alignment_h=?,color=?,font=?,info_color=?,info_font=?,ending_color=?,ending_font=?,
-			use_background=?,background_name=?,background=? WHERE id = ?`, args...)
+		_, err := tx.Exec(`UPDATE Songs SET songbook_id=?,number=?,title=?,category=?,tune=?,words=?,music=?,song_text=?,notes=?,style=? WHERE id = ?`,
+			append(songArgs(s), s.ID)...)
 		return err
 	})
 }
 
+// Delete removes a song with its pool of backgrounds.
 func (r *Repo) Delete(id int64) error {
+	if err := r.removeMedia("song_id = ? AND song_id > 0", id); err != nil {
+		return err
+	}
 	return r.DB.Tx(func(tx *sql.Tx) error {
 		_, err := tx.Exec("DELETE FROM Songs WHERE id = ?", id)
 		return err

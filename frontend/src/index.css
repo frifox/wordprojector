@@ -1531,6 +1531,43 @@ button.screen-tile.on {
   border-bottom: 2px solid var(--accent);
 }
 
+/* the Style tab of the song editor: each option has a check box that sets it for the song; the two are framed together */
+.song-style .row {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ov {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ov.on {
+  border-color: var(--accent);
+}
+.ov > fieldset.ov-body {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ov > fieldset.ov-body:disabled {
+  opacity: 0.45;
+}
+fieldset.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ov > fieldset.ov-body > .row {
+  margin-left: 0 !important;
+}
+
 /* theme editor (Settings > Presentation > Theme Editor) */
 .theme-editor {
   display: flex;
@@ -1959,3 +1996,6 @@ a.url-link:hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* files held over a place that takes them */
+.drop-over { outline: 2px dashed var(--accent); outline-offset: -2px; }

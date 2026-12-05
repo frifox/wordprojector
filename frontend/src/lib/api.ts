@@ -57,9 +57,16 @@ export const api = {
   songs: () => get<Song[]>('/api/songs'),
   song: (id: number) => get<Song>(`/api/songs/${id}`),
   stanzas: (text: string) => post<string[]>('/api/songs/stanzas', { text }),
-  createSong: (song: Song, background?: string) => post<{ id: number }>('/api/songs', { song, background: background ?? '' }),
-  updateSong: (song: Song, background?: string, clearBackground = false) =>
-    put(`/api/songs/${song.id}`, { song, background: background ?? '', clearBackground }),
+  createSong: (song: Song, mediaDraft = '') => post<{ id: number }>('/api/songs', { song, mediaDraft }),
+  updateSong: (song: Song) => put(`/api/songs/${song.id}`, { song }),
+  // the pool of background pictures and videos of a song; owner is its id, or the draft name of a new song
+  songMedia: (owner: string) => get<ThemeImage[]>(`/api/song-media/${owner}`),
+  discardUploads: (paths: string[]) => post('/api/upload/discard', { paths }),
+  addSongMedia: (owner: string, paths: string[]) => post<ThemeImage[]>(`/api/song-media/${owner}`, { paths }),
+  renameSongMedia: (owner: string, img: number, name: string) => put<ThemeImage[]>(`/api/song-media/${owner}/${img}`, { name }),
+  removeSongMedia: (owner: string, img: number) => del<ThemeImage[]>(`/api/song-media/${owner}/${img}`),
+  copySongMedia: (owner: string, from: number) => post<Record<string, number>>(`/api/song-media/${owner}/copy`, { from }),
+  dropSongMedia: (draft: string) => del(`/api/song-media/${draft}`),
   deleteSong: (id: number) => del(`/api/songs/${id}`),
   searchSongs: (text: string, type: number) => post<{ ids: number[]; highlight: string }>('/api/songs/search', { text, type }),
   nextNumber: (songbook: number) => get<{ number: number }>(`/api/songs/next-number?songbook=${songbook}`),
@@ -207,10 +214,11 @@ export const api = {
 };
 
 /** Uploads files from the browser (used when native dialogs are unavailable). */
-export async function uploadFiles(files: FileList | File[]): Promise<string[]> {
+/** Sends files to the program and returns where it put them. temp ones are thrown away again with discardUploads. */
+export async function uploadFiles(files: FileList | File[], temp = false): Promise<string[]> {
   const fd = new FormData();
   Array.from(files).forEach((f, i) => fd.append('file' + i, f, f.name));
-  const res = await fetch('/api/upload', { method: 'POST', body: fd });
+  const res = await fetch(temp ? '/api/upload?temp=1' : '/api/upload', { method: 'POST', body: fd });
   if (!res.ok) throw new ApiError(res.status, 'upload failed');
   const j = (await res.json()) as { paths: string[] };
   return j.paths;

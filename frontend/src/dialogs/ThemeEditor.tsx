@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import BackgroundSection from './BackgroundSection';
+import BackgroundSection, { themePool } from './BackgroundSection';
 import Modal, { alertDialog, confirmDialog } from '../components/Modal';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
@@ -238,7 +238,7 @@ export default function ThemeEditor({ s, setS, currentId, onUse, onClose }: {
                 <label className="chk"><input type="checkbox" checked={th.bible.useBlurShadow} onChange={(e) => setEffect({ useBlurShadow: e.target.checked })} />{t('Use blurred shadow')}</label>
               </div>
             </fieldset>
-            <BackgroundSection themeId={sel} v={th.passive} onChange={(p) => upd((tm) => { tm.passive = { ...tm.passive, ...p }; })} onPool={onPool}
+            <BackgroundSection pool={themePool(sel)} v={th.passive} onChange={(p) => upd((tm) => { tm.passive = { ...tm.passive, ...p }; })} onPool={onPool}
               top={(
                 <div className="row" style={{ gap: 8 }}>
                   <span>{t('Color:')}</span>

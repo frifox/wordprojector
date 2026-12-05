@@ -1112,6 +1112,29 @@ func (e *Engine) themeBackground(th theme.Theme) Background {
 	return bg
 }
 
+// songBackground is the theme's background with what the song sets for itself in its place. A picture or video the
+// song chose comes from its own pool (or from the schedule file it was opened from).
+func (e *Engine) songBackground(song songs.Song) Background {
+	th, own := e.Theme.WithSongBackground(song.Style)
+	bg := e.themeBackground(th)
+	if own == 0 || bg.Clear == 0 || !th.Passive.UseBackground {
+		return bg
+	}
+	fit := map[int]string{0: "fill", 1: "cover", 2: "contain"}[th.Passive.BackgroundFit]
+	if e.songBlob != "" {
+		bg.Under = &Background{Type: "image", URL: "/api/blob/" + url.PathEscape(e.songBlob), Fit: fit}
+	} else if e.Songs != nil {
+		if m, ok := e.Songs.SongMedia(song.ID, own); ok {
+			kind := "image"
+			if m.Video {
+				kind = "video"
+			}
+			bg.Under = &Background{Type: kind, URL: fmt.Sprintf("/api/song-images/%d", m.ID), Fit: fit}
+		}
+	}
+	return bg
+}
+
 // slideFor is what display d shows now, with the user's transition (Settings > Presentation) applied.
 func (e *Engine) slideFor(d int) Slide {
 	sl := e.rawSlideFor(d)
@@ -1236,26 +1259,10 @@ func (e *Engine) PreviewTheme(id int64) (Slide, error) {
 }
 
 func (e *Engine) songSlide(d int) Slide {
-	s := e.Theme.Song
 	song := e.curSong
-	bg := e.textBackground()
+	s := e.Theme.Song.With(song.Style)
+	bg := e.songBackground(song)
 	style := TextStyle{Font: s.TextFont, Color: s.TextColor, Shadow: s.UseShadow, Blur: s.UseBlurShadow, AlignV: s.AlignV, AlignH: s.AlignH, ScaleH: s.ScaleH}
-	infoFont, infoColor := s.InfoFont, s.InfoColor
-	endFont, endColor := s.EndingFont, s.EndingColor
-	if song.UsePrivate {
-		style.Font, style.Color, style.AlignV, style.AlignH = song.Font, song.Color, song.AlignV, song.AlignH
-		infoFont, infoColor = song.InfoFont, song.InfoColor
-		endFont, endColor = song.EndingFont, song.EndingColor
-		if song.UseBackground && song.HasBackground {
-			if e.songBlob != "" {
-				bg = Background{Type: "image", URL: "/api/blob/" + url.PathEscape(e.songBlob)}
-			} else if song.ID > 0 {
-				bg = Background{Type: "image", URL: fmt.Sprintf("/api/bg/song/%d?v=%d", song.ID, e.bgVer)}
-			}
-		} else if song.UseBackground {
-			bg = Background{Type: "color", Color: "#000000"}
-		}
-	}
 	sl := Slide{Kind: "song", Fade: true, Background: bg}
 	if e.state.Cleared || e.state.Index < 0 || e.state.Index >= len(e.state.Items) {
 		sl.Kind = "clear"
@@ -1267,8 +1274,8 @@ func (e *Engine) songSlide(d int) Slide {
 		all[i] = songs.SplitStanza(it.Text, i == len(e.state.Items)-1).Text
 	}
 	sl.Song = &SongSlide{Stanzas: all,Text: st.Text, StanzaTitle: st.Title, Number: song.Number, Tune: song.Tune, IsLast: st.IsLast, Style: style,
-		ShowTitle: s.ShowStanzaTitle, ShowKey: s.ShowKey, ShowNumber: s.ShowNumber, InfoFont: infoFont, InfoColor: infoColor, InfoAlign: s.InfoAlign, InfoScaleH: s.InfoScaleH,
-		ShowEnding: s.ShowEnding, EndingFont: endFont, EndingColor: endColor, EndingType: s.EndingType, EndingPosition: s.EndingPosition, EndingScaleH: s.EndingScaleH,
+		ShowTitle: s.ShowStanzaTitle, ShowKey: s.ShowKey, ShowNumber: s.ShowNumber, InfoFont: s.InfoFont, InfoColor: s.InfoColor, InfoAlign: s.InfoAlign, InfoScaleH: s.InfoScaleH,
+		ShowEnding: s.ShowEnding, EndingFont: s.EndingFont, EndingColor: s.EndingColor, EndingType: s.EndingType, EndingPosition: s.EndingPosition, EndingScaleH: s.EndingScaleH,
 		ScreenUse: s.ScreenUse, ScreenPosition: s.ScreenPosition, AddBK: s.AddBKColorToText, RecBK: s.TextRecBKColor, BkPadding: s.BkPadding, BkOpacity: s.BkOpacity,
 		WordsBy: song.WordsBy, MusicBy: song.MusicBy}
 	return sl
@@ -1308,8 +1315,18 @@ func (e *Engine) videoSlide(d int) Slide {
 // DefaultFont is exposed for the API.
 func DefaultFont() qt.Font { return qt.DefaultFont(16) }
 
-// SongBG returns a song's background bytes (schedule saving).
-func (e *Engine) SongBG(id int64) ([]byte, error) { return e.Songs.Background(id) }
+// SongBG returns the picture a song has chosen for its background (schedule saving). A video is not carried along.
+func (e *Engine) SongBG(id int64) ([]byte, error) {
+	s, err := e.Songs.Song(id)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := e.Songs.SongMedia(id, songs.ImageID(s.Style))
+	if !ok || m.Video {
+		return nil, nil
+	}
+	return e.Songs.MediaData(m.ID)
+}
 
 // SlideImgs returns the three stored variants of a slide image.
 func (e *Engine) SlideImgs(id int64) ([]byte, []byte, []byte) {
