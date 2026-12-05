@@ -1,3 +1,4 @@
+import { copyText } from '../lib/clipboard';
 import { useEffect, useRef, useState } from 'react';
 import Modal, { alertDialog, useDiscardGuard } from '../components/Modal';
 import { useStore } from '../lib/store';
@@ -308,16 +309,7 @@ export function SongPage({ v, onChange, onPreview, wrap = asIs }: { v: SongSetti
 function UrlRow({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      const ta = document.createElement('textarea'); // where the clipboard is not offered
-      ta.value = url;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-    }
+    await copyText(url);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1200);
   };

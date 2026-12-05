@@ -14,6 +14,7 @@ import type { Song, ScheduleItem } from '../lib/types';
 import { confirmDialog, alertDialog } from '../components/Modal';
 import { Highlight } from '../components/Highlight';
 import VirtualTable from '../components/VirtualTable';
+import { useSongMenu } from '../components/useSongMenu';
 
 /** Title with the typed filter marked: a literal match, or failing that a phonetic (Latin for Cyrillic) one. */
 function FilterMark({ text, filter }: { text: string; filter: string }) {
@@ -32,6 +33,7 @@ function FilterMark({ text, filter }: { text: string; filter: string }) {
 export default function SongsPanel({ active }: { active: boolean }) {
   const { songbooks, settings } = useStore();
   const ui = useUI();
+  const songMenu = useSongMenu();
   const [songs, reloadSongs] = useData<Song[]>('songs', () => api.songs());
   const [songbook, setSongbook] = useState<number>(0); // 0 = all
   // the default songbook is pre-selected once, on a fresh start; afterwards the user's choice is kept
@@ -398,10 +400,12 @@ export default function SongsPanel({ active }: { active: boolean }) {
           onType={() => searchInput.current?.focus()}
           onRowDragStart={(s, e) => startScheduleDrag(e, { type: 'song', name: `${s.number} ${s.title}`, song: { id: s.id } as Song })}
           onSelect={(s) => select(s)}
+          onRowContextMenu={(s, e) => { select(s); void songMenu.open(e, s); }}
           onActivate={(s) => { select(s); recordHistory(s); api.showSong(s.id, 0); focusLive(); }}
           onSort={(key) => setSort((s) => ({ col: key as typeof s.col, dir: s.col === key ? ((s.dir * -1) as 1 | -1) : 1 }))}
           render={(s, key) => (key === 'title' && highlight ? <Highlight text={s.title} pattern={highlight} /> : key === 'title' && !searching && filter.trim() ? <FilterMark text={s.title} filter={filter.trim()} /> : String((s as unknown as Record<string, unknown>)[key] ?? ''))}
         />
+        {songMenu.menu}
       </div>
       <div className="col fill" style={{ gap: 4 }}>
         <div className="row" style={{ paddingLeft: 6 }}>

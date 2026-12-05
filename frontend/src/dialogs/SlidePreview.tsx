@@ -176,12 +176,18 @@ export function TransitionPreview({ theme, settings, present }: { theme: Theme; 
     const ms = settings.app.transition?.cut ? 0 : (settings.app.transition?.fadeMillis ?? 500) + 30;
     timers.current.push(window.setTimeout(() => setLayers((l) => l.filter((x) => x.id >= layer.id)), ms));
   };
-  // moves on by itself every 3 s, round and round; using the arrows starts the 3 s again
+  // when started with the play button, moves on every 3 s, round and round; using the arrows starts the 3 s again
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
+    if (!playing) return;
     const timer = window.setTimeout(() => go(idx + 1), 3000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idx]);
+  }, [idx, playing]);
+  const togglePlay = () => {
+    if (!playing) go(idx + 1); // a first change at once, so that pressing play is seen to do something
+    setPlaying(!playing);
+  };
   const d = live.displays[0];
   const aspect = d?.width && d?.height ? Math.max(1, Math.min(4, d.width / d.height)) : 16 / 9;
   const tr = settings.app.transition ?? { cut: false, fadeMillis: 500 };
@@ -208,7 +214,9 @@ export function TransitionPreview({ theme, settings, present }: { theme: Theme; 
         <button className="tbtn-s" title={t('Previous stanza')} aria-label={t('Previous stanza')} onClick={() => go(idx - 1)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6l6 6" /></svg>
         </button>
-        <span className="muted">{t('Verse {n} of {total}', { n: idx + 1, total: STANZAS.length })}</span>
+        <button className="tbtn-s" title={playing ? t('Stop') : t('Play')} aria-label={playing ? t('Stop') : t('Play')} aria-pressed={playing} onClick={togglePlay}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{playing ? <path d="M6 6h12v12h-12z" /> : <path d="M7 4v16l13 -8z" />}</svg>
+        </button>
         <button className="tbtn-s" title={t('Next stanza')} aria-label={t('Next stanza')} onClick={() => go(idx + 1)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6l-6 6" /></svg>
         </button>

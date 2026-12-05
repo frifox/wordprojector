@@ -11,6 +11,7 @@ import { t } from '../i18n';
 import { Icon, useUI, type TabName } from '../lib/ui';
 import type { SavedEvent, ScheduleItem } from '../lib/types';
 import { hasScheduleDrag, readScheduleDrag, resolveScheduleItem } from '../lib/dnd';
+import { useSongMenu } from '../components/useSongMenu';
 
 const tabOf: Record<ScheduleItem['type'], TabName> = { bible: 'bible', song: 'songs', slideshow: 'pictures', media: 'media', announce: 'announce' };
 
@@ -18,6 +19,7 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
   const { schedule } = useStore();
   const canUndo = useCanUndo('schedule');
   const ui = useUI();
+  const songMenu = useSongMenu();
   const ref = useRef<HTMLDivElement>(null);
   const [eventDialog, setEventDialog] = useState<'save' | 'open' | null>(null);
   // the open event: Save writes the Schedule into it, Close takes it out of the Schedule
@@ -207,6 +209,7 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
               boxShadow: insertAt === i ? 'inset 0 2px 0 var(--accent)' : insertAt === schedule.items.length && i === schedule.items.length - 1 ? 'inset 0 -2px 0 var(--accent)' : undefined,
             }}
             onClick={() => select(i)}
+            onContextMenu={it.type === 'song' && it.song ? (e) => void songMenu.open(e, it.song!) : undefined}
             onDoubleClick={() => {
               select(i);
               api.showSchedule(i);
@@ -235,6 +238,7 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
         <button disabled={current ? !dirty : schedule.items.length === 0} onClick={() => (current ? void saveCurrent() : setEventDialog('save'))}>{t('Save')}</button>
         <button onClick={() => setEventDialog('open')}>{t('Event Manager')}</button>
       </div>
+      {songMenu.menu}
       {eventDialog === 'save' && <SaveEventDialog fromSchedule onClose={() => setEventDialog(null)} />}
       {eventDialog === 'open' && <OpenEventDialog lockedId={dirty ? current?.id : undefined} onOpen={openEvent} onClose={() => setEventDialog(null)} />}
     </div>

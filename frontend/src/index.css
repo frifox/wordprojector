@@ -514,6 +514,36 @@ fieldset.group {
   width: 14px;
   text-align: center;
 }
+/* the right click menu: a rounded card with icons */
+.menu-popup.context {
+  min-width: 170px;
+  background: var(--base);
+  border-color: var(--border-light);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 1px 4px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+}
+:root[data-theme='dark'] .menu-popup.context {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.menu-popup.context .mi {
+  padding: 6px 14px 6px 10px;
+  border-radius: 5px;
+}
+.menu-popup.context .mi svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+.menu-popup.context .mi:hover:not(.disabled) svg {
+  color: var(--text);
+}
 .menu-popup .msep {
   border-top: 1px solid var(--border-light);
   margin: 3px 0;

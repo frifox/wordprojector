@@ -766,7 +766,7 @@ func (s *Shell) projectorWindow(disp int, sc *application.Screen, onTop bool) *a
 	w = s.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             fmt.Sprintf("projector-%d", disp),
 		Title:            fmt.Sprintf("%s Display %d", s.name, disp),
-		URL:              fmt.Sprintf("%s/projector/%d", s.url, disp),
+		URL:              fmt.Sprintf("%s/projector/%d?window=1", s.url, disp),
 		Frameless:        true,
 		DisableResize:    true,
 		Hidden:           true,

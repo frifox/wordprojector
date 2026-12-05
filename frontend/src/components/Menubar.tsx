@@ -4,6 +4,8 @@ export interface MenuEntry {
   label?: string;
   shortcut?: string;
   icon?: string;
+  /** a drawn icon (an svg), in the colour of the menu */
+  glyph?: React.ReactNode;
   checked?: boolean;
   disabled?: boolean;
   separator?: boolean;
@@ -95,12 +97,12 @@ export default function Menubar({ menus }: { menus: MenuDef[] }) {
   );
 }
 
-export function MenuPopup({ items, close, style }: { items: MenuEntry[]; close: () => void; style?: React.CSSProperties }) {
+export function MenuPopup({ items, close, style, className }: { items: MenuEntry[]; close: () => void; style?: React.CSSProperties; className?: string }) {
   const [sub, setSub] = useState<number | null>(null);
   // room for a checkmark only in menus that have checkable items
   const checks = items.some((x) => x.checked !== undefined);
   return (
-    <div className="menu-popup" style={{ top: '100%', left: 0, ...style }}>
+    <div className={`menu-popup ${className || ''}`} style={{ top: '100%', left: 0, ...style }}>
       {items.map((it, i) =>
         it.separator ? (
           <div key={i} className="msep" />
@@ -119,6 +121,7 @@ export function MenuPopup({ items, close, style }: { items: MenuEntry[]; close: 
           >
             {checks && <span className="check">{it.checked ? '✓' : ''}</span>}
             {it.icon && <img className="icon" src={`/icons/${it.icon}`} alt="" />}
+            {it.glyph}
             <span>{it.label}</span>
             {it.submenu && <span className="sc">▸</span>}
             {it.submenu && sub === i && <MenuPopup items={it.submenu} close={close} style={{ top: -4, left: '100%' }} />}

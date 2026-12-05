@@ -27,6 +27,8 @@ interface Props<T> {
   resizeId?: string;
   /** Makes rows draggable; fill the drag payload in here. */
   onRowDragStart?: (r: T, e: React.DragEvent) => void;
+  /** A right click on a row. */
+  onRowContextMenu?: (r: T, e: React.MouseEvent) => void;
   /** Extra key handler, called for keys the table does not use itself (e.g. Left / Right). */
   onKeyExtra?: (e: React.KeyboardEvent) => void;
   /** Receives the focusable table element. */
@@ -34,7 +36,7 @@ interface Props<T> {
 }
 
 /** Windowed table for large song lists. */
-export default function VirtualTable<T>({ rows, rowKey, columns, selectedKey, onSelect, onActivate, onSort, render, className, rowHeight = 22, onType, resizeId, onRowDragStart, onKeyExtra, tableRef }: Props<T>) {
+export default function VirtualTable<T>({ rows, rowKey, columns, selectedKey, onSelect, onActivate, onSort, render, className, rowHeight = 22, onType, resizeId, onRowDragStart, onKeyExtra, tableRef, onRowContextMenu }: Props<T>) {
   const ref = useRef<HTMLDivElement>(null);
   const [widths, setWidthsState] = useState<Record<string, number> | undefined>(() => (resizeId ? dragged.get(resizeId) : undefined));
   const setWidths = (w: Record<string, number>) => {
@@ -144,7 +146,7 @@ export default function VirtualTable<T>({ rows, rowKey, columns, selectedKey, on
           {visible.map((r) => {
             const k = rowKey(r);
             return (
-              <tr key={k} className={k === selectedKey ? 'sel' : ''} style={{ height: rowHeight }} draggable={!!onRowDragStart} onDragStart={onRowDragStart ? (e) => onRowDragStart(r, e) : undefined} onClick={() => onSelect(r)} onDoubleClick={() => onActivate?.(r)}>
+              <tr key={k} className={k === selectedKey ? 'sel' : ''} style={{ height: rowHeight }} draggable={!!onRowDragStart} onDragStart={onRowDragStart ? (e) => onRowDragStart(r, e) : undefined} onClick={() => onSelect(r)} onDoubleClick={() => onActivate?.(r)} onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(r, e) : undefined}>
                 {columns.map((c) => (
                   <td key={c.key}>{render(r, c.key)}</td>
                 ))}

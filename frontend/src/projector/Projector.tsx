@@ -5,6 +5,9 @@ import ScaledSlide from './ScaledSlide';
 import LoopVideo from './LoopVideo';
 import { bgVideoOf } from './SlideView';
 
+// the program's own display windows say so in their address
+const APP_WINDOW = new URLSearchParams(location.search).has('window');
+
 /** Full screen projector page: /projector/N */
 export default function Projector({ disp }: { disp: number }) {
   const [state, setState] = useState<LiveState | null>(null);
@@ -83,6 +86,10 @@ export default function Projector({ disp }: { disp: number }) {
   // whether the window is meant to be on screen with this state, and was with the one before: a state that turns the window
   // on is drawn at once (nothing fades in from what the window showed when it went away)
   const onScreen = !!state && (state.test || (state.singleScreen ? state.showing : state.displayOn));
+  // A window of the program that is off draws nothing but black. A hidden window keeps the last picture it painted and shows
+  // it again for a moment when it comes back, so what was projected before (or the theme used before) must not be that
+  // picture. A page in a browser (no window of the program) is never hidden, and goes on showing what the program sends.
+  const blank = APP_WINDOW && !onScreen;
   const wasOnScreen = useRef(false);
   const instant = !wasOnScreen.current;
   useEffect(() => {
@@ -114,7 +121,7 @@ export default function Projector({ disp }: { disp: number }) {
   const slide = display?.slide;
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden', cursor: 'none' }}>
-      {slide && <Stage slide={slide} width={size.w} height={size.h} videoRef={videoRef} socket={socketRef} disp={disp} state={state} instant={instant} />}
+      {slide && !blank && <Stage slide={slide} width={size.w} height={size.h} videoRef={videoRef} socket={socketRef} disp={disp} state={state} instant={instant} />}
       {state?.controls.visible && disp === 1 && <Controls state={state} socket={socketRef} w={size.w} h={size.h} />}
     </div>
   );
