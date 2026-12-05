@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Font } from '../lib/types';
 import { api } from '../lib/api';
 import { t } from '../i18n';
+import { FontLetters, fontDraws } from '../lib/fontCover';
 
 let fontsPromise: Promise<string[]> | null = null;
 export function loadFonts(): Promise<string[]> {
@@ -37,6 +38,15 @@ export function FontStyleButtons({ value, onChange, disabled, wrap }: { value: F
   return <span className="btn-group" role="group">{buttons.map(([, button]) => button)}</span>;
 }
 
+/** The warning on a font that cannot draw the letters of the song. */
+function LacksIcon({ title }: { title: string }) {
+  return (
+    <svg className="font-lacks" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={title}>
+      <path d="M12 3.5l9.5 16.5h-19z" /><path d="M12 10v4" /><path d="M12 17h.01" />
+    </svg>
+  );
+}
+
 /**
  * A font list that shows every family in its own face. While it is open, the font under the pointer (or the arrow keys)
  * is reported through onPreview, and null when it closes, so a preview can show it before it is chosen.
@@ -47,14 +57,39 @@ export function FontSelect({ value, fonts, disabled, onChange, onPreview }: { va
   const [cur, setCur] = useState(value); // the highlighted family
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false); // the families are in the open list; until then it shows a spinner
+  const letters = useContext(FontLetters);
+  const lacking = (f: string) => !fontDraws(f, letters);
+  const lackingTitle = t('This font has no Cyrillic letters: the text of the song is shown in another one.');
   const close = () => { setOpen(false); onPreview?.(null); };
   const choose = (f: string) => { setOpen(false); onPreview?.(null); onChange(f); btn.current?.focus(); };
   const show = (f: string) => { setCur(f); onPreview?.(f === value ? null : f); };
   useLayoutEffect(() => {
-    if (!open) return;
-    setRect(btn.current?.getBoundingClientRect() ?? null);
-    list.current?.querySelector<HTMLElement>('[data-current="true"]')?.scrollIntoView({ block: 'center' });
+    if (open) setRect(btn.current?.getBoundingClientRect() ?? null);
   }, [open]);
+  // Hundreds of families take a moment to try out and draw: the list opens at once with a spinner, and gets them after
+  // that, tried in small portions so that the window stays responsive.
+  useEffect(() => {
+    if (!open) { setReady(false); return; }
+    let live = true;
+    const nextFrame = () => new Promise<void>((done) => requestAnimationFrame(() => window.setTimeout(done, 0)));
+    void (async () => {
+      await nextFrame();
+      const all = await loadFonts();
+      let since = performance.now();
+      for (const f of all) {
+        if (!live) return;
+        fontDraws(f, letters);
+        if (performance.now() - since > 30) { await nextFrame(); since = performance.now(); }
+      }
+      if (live) setReady(true);
+    })();
+    return () => { live = false; };
+  }, [open, letters]);
+  useLayoutEffect(() => {
+    if (ready) list.current?.querySelector<HTMLElement>(`[data-font="${CSS.escape(cur)}"]`)?.scrollIntoView({ block: 'center' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!list.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(); };
@@ -92,19 +127,25 @@ export function FontSelect({ value, fonts, disabled, onChange, onPreview }: { va
   return (
     <>
       <button ref={btn} type="button" data-esc-own={open ? '' : undefined} disabled={disabled} onClick={() => { setCur(value); setOpen((o) => { if (o) onPreview?.(null); return !o; }); }} onKeyDown={key}
+        title={lacking(value) ? lackingTitle : undefined}
         style={{ width: 170, justifyContent: 'space-between', fontFamily: value, overflow: 'hidden' }}>
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, textAlign: 'left' }}>{value}</span>
+        {lacking(value) && <LacksIcon title={lackingTitle} />}
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6" /></svg>
       </button>
       {open && rect && createPortal(
-        <div ref={list} role="listbox" onMouseLeave={() => { setCur(value); onPreview?.(null); }}
-          style={{ position: 'fixed', left: rect.left, top: Math.min(rect.bottom + 2, window.innerHeight - 300), width: Math.max(rect.width, 220), maxHeight: 296, overflowY: 'auto', zIndex: 100000,
+        <div ref={list} role="listbox" aria-busy={!ready} onMouseLeave={() => { setCur(value); onPreview?.(null); }}
+          style={{ position: 'fixed', left: rect.left, top: Math.min(rect.bottom + 2, window.innerHeight - 300), width: Math.max(rect.width, 220), maxHeight: 296, height: ready ? undefined : 296, boxSizing: 'border-box', overflowY: 'auto', zIndex: 100000,
             background: 'var(--panel, #2b2b2b)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', boxShadow: '0 6px 18px rgba(0,0,0,0.35)', padding: 2 }}>
-          {fonts.map((f) => (
+          {!ready && <div className="bg-spinner-wrap" style={{ position: 'static', height: '100%' }}><div className="bg-spinner" /></div>}
+          {ready && fonts.map((f) => (
             <div key={f} role="option" aria-selected={f === value} data-font={f} data-current={f === value}
-              onMouseEnter={() => show(f)} onClick={() => choose(f)}
-              style={{ padding: '3px 8px', fontFamily: f, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', borderRadius: 3, cursor: 'default',
-                background: f === cur ? 'var(--accent)' : undefined, color: f === cur ? 'var(--accent-text, #fff)' : undefined, outline: f === value && f !== cur ? '1px solid var(--accent)' : undefined, outlineOffset: -1 }}>{f}</div>
+              onMouseEnter={() => show(f)} onClick={() => choose(f)} title={lacking(f) ? lackingTitle : undefined}
+              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 26px', display: 'flex', gap: 8, alignItems: 'center', padding: '3px 8px', fontFamily: f, fontSize: 15, whiteSpace: 'nowrap', borderRadius: 3, cursor: 'default',
+                background: f === cur ? 'var(--accent)' : undefined, color: f === cur ? 'var(--accent-text, #fff)' : undefined, outline: f === value && f !== cur ? '1px solid var(--accent)' : undefined, outlineOffset: -1 }}>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', opacity: lacking(f) ? 0.45 : 1 }}>{f}</span>
+              {lacking(f) && <LacksIcon title={lackingTitle} />}
+            </div>
           ))}
         </div>, document.body)}
     </>

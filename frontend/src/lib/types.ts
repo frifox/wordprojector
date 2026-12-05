@@ -519,6 +519,8 @@ export interface ScheduleItem {
   slideshow?: SlideShowFull;
   media?: MediaItem;
   announce?: Announcement;
+  /** theme options of a song for this schedule or event only, on top of the song's own */
+  override?: SongStyle;
   /** read from a schedule file: it carries its own content */
   fromFile?: boolean;
   /** what it was made from is no longer in the database (set by the server) */

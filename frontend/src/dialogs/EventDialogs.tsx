@@ -6,6 +6,9 @@ import { Icon } from '../lib/ui';
 import MissingMark from '../components/MissingMark';
 import { api } from '../lib/api';
 import { isoDate, itemsKey, scheduleIcons } from '../lib/events';
+import { canOverride } from '../lib/songStyle';
+import OverrideButton from '../components/OverrideButton';
+import OverrideDialog from './OverrideDialog';
 import { useStore } from '../lib/store';
 import type { SavedEvent, ScheduleItem } from '../lib/types';
 
@@ -204,8 +207,12 @@ function EventItems({ items, onChange }: { items: ScheduleItem[]; onChange?: (it
     return y - slots.current.slice(0, i).reduce((sum, sl) => sum + sl.height, 0);
   };
   const hover = (over: number) => setDrag((d) => (d && d.over !== over ? { ...d, over } : d));
+  // the song row whose theme options are being edited
+  const [overriding, setOverriding] = useState<number | null>(null);
+  const edited = overriding !== null ? items[overriding] : undefined;
 
   return (
+    <>
     <div className="list hover-items grow"
       onDragOver={(e) => {
         if (!drag || !e.dataTransfer.types.includes(ITEM_DRAG)) return;
@@ -247,6 +254,7 @@ function EventItems({ items, onChange }: { items: ScheduleItem[]; onChange?: (it
           <Icon name={scheduleIcons[it.type]} />
           <span className="event-name">{it.name}</span>
           {it.missing && <MissingMark />}
+          {onChange && canOverride(it) && <OverrideButton set={!!it.override} onClick={() => setOverriding(i)} />}
           {onChange && (
             <button className="sched-del" title={t('Delete')} aria-label={t('Delete')} draggable={false}
               onClick={() => onChange(items.filter((_, k) => k !== i))}>
@@ -256,6 +264,11 @@ function EventItems({ items, onChange }: { items: ScheduleItem[]; onChange?: (it
         </div>
       ))}
     </div>
+    {edited?.song && onChange && (
+      <OverrideDialog song={edited.song} name={edited.name} value={edited.override}
+        onApply={(o) => onChange(items.map((it, k) => (k === overriding ? { ...it, override: o } : it)))} onClose={() => setOverriding(null)} />
+    )}
+    </>
   );
 }
 

@@ -182,7 +182,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
             </div>
           ) : (
             <div className="tabpage song-style" style={{ overflow: 'auto', display: 'block' }}>
-              <SongStyleForm theme={theme} value={s.style} onChange={setStyle} mediaOwner={isNew ? draft : String(s.id)} />
+              <SongStyleForm theme={theme} value={s.style} onChange={setStyle} mediaOwner={isNew ? draft : String(s.id)} text={`${s.title}\n${s.text ?? ''}`} />
             </div>
           )}
         </div>

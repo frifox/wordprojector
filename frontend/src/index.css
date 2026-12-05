@@ -1968,6 +1968,47 @@ a.url-link:hover {
 .sched-del.row-edit:hover {
   color: var(--accent);
 }
+/* a song with theme options of its own in this schedule: the button stays at the edge of the row, in the accent colour;
+   under the pointer it takes its place among the hover buttons */
+.list .item > .sched-del.row-edit.set {
+  display: flex;
+  right: 3px;
+  color: var(--accent);
+}
+.list .item:hover > .sched-del.row-edit.set {
+  right: 24px;
+}
+/* not under the pointer it only marks the row: the icon alone, without a button around it */
+.list .item:not(:hover) > .sched-del.row-edit.set {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.list .item:has(> .sched-del.row-edit.set) {
+  padding-right: 24px;
+}
+/* the same mark in the song list, for a song with theme options of its own */
+.table td:has(> .song-set) {
+  position: relative;
+  padding-right: 24px;
+}
+.song-set {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: var(--accent);
+}
+.song-set svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* the open hand: these rows can be dragged */
 .events-side .list .item.event-item {
   cursor: grab;
@@ -2029,3 +2070,9 @@ a.url-link:hover {
 
 /* files held over a place that takes them */
 .drop-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+/* a font that cannot draw the letters of the song (font lists of the theme override forms) */
+.font-lacks {
+  flex: none;
+  color: #f59e0b; /* amber, on the highlighted row too */
+}

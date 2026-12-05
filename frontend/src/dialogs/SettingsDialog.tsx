@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import { api } from '../lib/api';
 import { useData, useT } from '../lib/hooks';
 import { t, languages, setLanguage, getLanguage } from '../i18n';
+import { FontLetters } from '../lib/fontCover';
 import type { BibleSettings, Settings, SongSettings, TextSettings, Screen } from '../lib/types';
 import { FontPicker, FontStyleButtons, ColorField, Select, AlignGroup, IconChoice, POSITION_ICONS } from '../components/Pickers';
 import { UserInterfaceSection } from './UiSections';
@@ -289,7 +290,10 @@ export function SongPage({ v, onChange, onPreview, wrap = asIs }: { v: SongSetti
         </div>
       </fieldset>
       <fieldset className="group"><legend>{wrap('showEnding', <label className="chk"><input type="checkbox" checked={v.showEnding} onChange={(e) => onChange({ showEnding: e.target.checked })} />{t('Show Song Ending')}</label>, { label: t('Show Song Ending'), value: v.showEnding, set: (x) => onChange({ showEnding: x }) })}</legend>
-        <div className="row"><FontPicker noStyle wrap={(part, node) => wrap(`endingFont.${part}`, node)} value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} color={wrap('endingScaleH', <ScaleField value={v.endingScaleH} onChange={(n) => onChange({ endingScaleH: n })} />)} onPreview={onPreview && ((f) => onPreview(f && { endingFont: f }))} /></div>
+        {/* the ending is made of signs, not letters: no font is marked for it */}
+        <FontLetters.Provider value="">
+          <div className="row"><FontPicker noStyle wrap={(part, node) => wrap(`endingFont.${part}`, node)} value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} color={wrap('endingScaleH', <ScaleField value={v.endingScaleH} onChange={(n) => onChange({ endingScaleH: n })} />)} onPreview={onPreview && ((f) => onPreview(f && { endingFont: f }))} /></div>
+        </FontLetters.Provider>
         <div className="row" style={{ marginTop: 6 }}>
           {wrap('endingColor', <ColorField bare value={v.endingColor} onChange={(c) => onChange({ endingColor: c })} />)}<FontStyleButtons wrap={styleWrap(wrap, 'endingFont')} value={v.endingFont} onChange={(f) => onChange({ endingFont: f })} />
           {wrap('endingPosition', <IconChoice value={v.endingPosition} onChange={(x) => onChange({ endingPosition: x })} items={[{ value: 0, label: t('Below Song Text'), icon: POSITION_ICONS.belowText }, { value: 1, label: t('Bottom of Screen'), icon: POSITION_ICONS.bottomOfScreen }]} />)}

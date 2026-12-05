@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { Font, SongBackgroundStyle, SongSettings, SongStyle, Theme } from '../lib/types';
 import { ColorField } from '../components/Pickers';
 import { api } from '../lib/api';
+import { FontLetters, cyrillicLetters } from '../lib/fontCover';
 import BackgroundSection, { type Pool } from './BackgroundSection';
 import { SongPage, type OptionWrap } from './SettingsDialog';
 
@@ -73,7 +74,9 @@ function changed(own: SongStyle, patch: Partial<Look>): SongStyle {
  * The forms of the Songs tab and of the General tab's background of the theme editor, for one song. Each option has a check box: ticked, the option is set for
  * the song and holds with every theme (also where it equals the theme in use); not ticked, it follows the theme in use.
  */
-export default function SongStyleForm({ theme, value, onChange, mediaOwner }: { theme: Theme; value?: SongStyle; onChange: Update; mediaOwner: string }) {
+export default function SongStyleForm({ theme, value, onChange, mediaOwner, text }: { theme: Theme; value?: SongStyle; onChange: Update; mediaOwner: string;
+  /** the words of the song: fonts that cannot draw its Cyrillic letters are marked */
+  text: string }) {
   const own = value ?? {};
   const base: Look = {
     ...theme.song,
@@ -114,7 +117,9 @@ export default function SongStyleForm({ theme, value, onChange, mediaOwner }: { 
   });
   return (
     <>
-      <SongPage v={v} wrap={wrap} onChange={apply} />
+      <FontLetters.Provider value={cyrillicLetters(text)}>
+        <SongPage v={v} wrap={wrap} onChange={apply} />
+      </FontLetters.Provider>
       <BackgroundSection pool={songPool(mediaOwner)} v={{ useBackground: v.useBackground, backgroundFit: v.backgroundFit, imageId: v.imageId }}
         wrap={wrap} locked={own.useBackground === undefined} onPool={onPool}
         onChange={({ video: _video, ...p }) => apply(p)}

@@ -10,10 +10,12 @@ import { t } from '../i18n';
 import { useRegisterPanel, useUI, GoLiveIcon } from '../lib/ui';
 import Splitter from '../components/Splitter';
 import { useData } from '../lib/hooks';
-import type { Song, ScheduleItem } from '../lib/types';
+import type { Song, ScheduleItem, SongStyle } from '../lib/types';
+import { mergeStyle } from '../lib/songStyle';
 import { confirmDialog, alertDialog } from '../components/Modal';
 import { Highlight } from '../components/Highlight';
 import VirtualTable from '../components/VirtualTable';
+import { OverrideIcon } from '../components/OverrideButton';
 import { useSongMenu } from '../components/useSongMenu';
 
 /** Title with the typed filter marked: a literal match, or failing that a phonetic (Latin for Cyrillic) one. */
@@ -61,6 +63,10 @@ export default function SongsPanel({ active }: { active: boolean }) {
   const [stanzaIdx, setStanzaIdx] = useState(0);
   const [sort, setSort] = useState<{ col: 'number' | 'title' | 'songbookName'; dir: 1 | -1 }>({ col: 'number', dir: 1 });
   const fromSchedule = useRef(false);
+  const fromFile = useRef(false); // the previewed song is the copy of a schedule file, not the one of the database
+  // the schedule item's own theme options, for the song previewed from it (never part of the song itself)
+  const override = useRef<{ id: number; style: SongStyle } | null>(null);
+  const shownSong = (s: Song): Song => (fromSchedule.current && override.current?.id === s.id ? { ...s, style: mergeStyle(s.style, override.current.style) } : s);
   const searchInput = useRef<HTMLInputElement>(null);
   const numberInput = useRef<HTMLInputElement>(null);
   // coming to this tab (or starting on it) puts the cursor in the Number box; without a songbook that box is
@@ -123,6 +129,7 @@ export default function SongsPanel({ active }: { active: boolean }) {
   const select = (s: Song) => {
     setSelectedId(s.id);
     fromSchedule.current = false;
+    fromFile.current = false;
     loadPreview(s);
   };
 
@@ -152,7 +159,7 @@ export default function SongsPanel({ active }: { active: boolean }) {
       }
     }
     if (songs) knownIds.current = new Set(songs.map((x) => x.id));
-    if (preview && songs && !fromSchedule.current) {
+    if (preview && songs && !fromFile.current) {
       const s = songs.find((x) => x.id === preview.id);
       if (s) loadPreview(s);
     }
@@ -182,12 +189,12 @@ export default function SongsPanel({ active }: { active: boolean }) {
     const send = (slide: unknown) => window.dispatchEvent(new CustomEvent('wp-peek', { detail: slide }));
     if (!on) { send(null); return; }
     if (!preview) return;
-    api.previewSong(preview.id > 0 && !fromSchedule.current ? preview.id : preview, stanzaIdx).then((slide) => { if (peeking.current) send(slide); }).catch(() => {});
+    api.previewSong(preview.id > 0 && !fromSchedule.current ? preview.id : shownSong(preview), stanzaIdx).then((slide) => { if (peeking.current) send(slide); }).catch(() => {});
   };
   const goLive = () => {
     if (!preview) return;
     recordHistory(preview);
-    api.showSong(preview.id > 0 && !fromSchedule.current ? preview.id : preview, stanzaIdx);
+    api.showSong(preview.id > 0 && !fromSchedule.current ? preview.id : shownSong(preview), stanzaIdx);
     focusLive();
   };
   const addToSchedule = (s?: Song) => {
@@ -250,6 +257,7 @@ export default function SongsPanel({ active }: { active: boolean }) {
       if (it.song) {
         fromSchedule.current = true;
         const id = it.song.id;
+        override.current = it.override ? { id, style: it.override } : null;
         setSelectedId(id > 0 ? id : 0);
         // a song that the current songbook / filter / search hides would be selected but invisible: show everything
         if (id > 0 && !list.some((s) => s.id === id)) {
@@ -258,7 +266,12 @@ export default function SongsPanel({ active }: { active: boolean }) {
           setSearchIds(null);
           setHighlight('');
         }
-        loadPreview(it.song);
+        // the schedule holds a copy made when the song was added: show the song as it is now (a song of a schedule file, or
+        // one that was deleted, only has the copy)
+        const copy = it.song;
+        fromFile.current = !!it.fromFile;
+        if (id > 0 && !it.fromFile) api.song(id).then(loadPreview, () => loadPreview(copy));
+        else loadPreview(copy);
       }
     },
   });
@@ -403,7 +416,12 @@ export default function SongsPanel({ active }: { active: boolean }) {
           onRowContextMenu={(s, e) => { select(s); void songMenu.open(e, s); }}
           onActivate={(s) => { select(s); recordHistory(s); api.showSong(s.id, 0); focusLive(); }}
           onSort={(key) => setSort((s) => ({ col: key as typeof s.col, dir: s.col === key ? ((s.dir * -1) as 1 | -1) : 1 }))}
-          render={(s, key) => (key === 'title' && highlight ? <Highlight text={s.title} pattern={highlight} /> : key === 'title' && !searching && filter.trim() ? <FilterMark text={s.title} filter={filter.trim()} /> : String((s as unknown as Record<string, unknown>)[key] ?? ''))}
+          render={(s, key) => {
+            if (key !== 'title') return String((s as unknown as Record<string, unknown>)[key] ?? '');
+            const title = highlight ? <Highlight text={s.title} pattern={highlight} /> : !searching && filter.trim() ? <FilterMark text={s.title} filter={filter.trim()} /> : s.title;
+            // a song with theme options of its own is marked at the end of its title
+            return s.style ? <>{title}<span className="song-set" title={t('Theme Override')} aria-label={t('Theme Override')}><OverrideIcon /></span></> : title;
+          }}
         />
         {songMenu.menu}
       </div>
@@ -429,7 +447,7 @@ export default function SongsPanel({ active }: { active: boolean }) {
           else if (e.key === 'Enter') goLive();
         }}>
           {stanzas.map((st, i) => (
-            <div key={i} className={`item spaced nowrap ${i === stanzaIdx ? 'sel' : ''}`} onMouseDown={(e) => pressStanza(e, i)} onMouseEnter={() => { if (pressingStanza.current) setStanzaIdx(i); }} onDoubleClick={() => { setStanzaIdx(i); recordHistory(preview); api.showSong(preview && preview.id > 0 && !fromSchedule.current ? preview.id : preview!, i); focusLive(); }}>
+            <div key={i} className={`item spaced nowrap ${i === stanzaIdx ? 'sel' : ''}`} onMouseDown={(e) => pressStanza(e, i)} onMouseEnter={() => { if (pressingStanza.current) setStanzaIdx(i); }} onDoubleClick={() => { setStanzaIdx(i); recordHistory(preview); api.showSong(preview && preview.id > 0 && !fromSchedule.current ? preview.id : shownSong(preview!), i); focusLive(); }}>
               <StanzaText text={st} pattern={highlight || undefined} />
             </div>
           ))}

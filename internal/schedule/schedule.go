@@ -38,6 +38,9 @@ type Item struct {
 	Slideshow *slides.ShowWithSlides `json:"slideshow,omitempty"`
 	Media     *media.Item            `json:"media,omitempty"`
 	Announce  *announce.Announcement `json:"announce,omitempty"`
+	// Override is the theme options set for a song in this schedule or event only, on top of the song's own. It is
+	// kept with a saved event (and a schedule file), never with the song.
+	Override json.RawMessage `json:"override,omitempty"`
 	// FromFile marks an item read from a schedule file: it carries its own content, and its ids are those of the
 	// database it was made with, so it is never looked up in this one.
 	FromFile bool `json:"fromFile,omitempty"`
@@ -53,6 +56,9 @@ func Key(it Item) string {
 		case it.Type == "bible" && it.Bible != nil:
 			return "bible:" + it.Bible.VerseIDs
 		case it.Type == "song" && it.Song != nil && it.Song.ID > 0:
+			if len(it.Override) > 0 {
+				return fmt.Sprint("song:", it.Song.ID, ":", string(it.Override))
+			}
 			return fmt.Sprint("song:", it.Song.ID)
 		case it.Type == "slideshow" && it.Slideshow != nil && it.Slideshow.ID > 0:
 			return fmt.Sprint("slideshow:", it.Slideshow.ID)
@@ -206,6 +212,18 @@ func (s *Schedule) Move(i, j int) {
 	s.Saved = false
 }
 
+// SetOverride sets the theme options of the song at i for this schedule only (nil: none).
+func (s *Schedule) SetOverride(i int, style []byte) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i < 0 || i >= len(s.Items) || s.Items[i].Type != "song" {
+		return false
+	}
+	s.Items[i].Override = songs.CleanStyle(style)
+	s.Saved = false
+	return true
+}
+
 // Get returns item i.
 func (s *Schedule) Get(i int) (Item, bool) {
 	s.mu.Lock()
@@ -258,7 +276,7 @@ var ddl = []string{
 	"PRAGMA user_version = 2",
 	`CREATE TABLE IF NOT EXISTS 'schedule' ('id' INTEGER PRIMARY KEY  AUTOINCREMENT  NOT NULL, 'stype' TEXT, 'name' TEXT, 'sorder' INTEGER )`,
 	`CREATE TABLE IF NOT EXISTS 'bible' ('scid' INTEGER, 'verseIds' TEXT, 'caption' TEXT, 'captionLong' TEXT)`,
-	`CREATE TABLE IF NOT EXISTS 'song' ('scid' INTEGER, 'songid' INTEGER, 'sbid' INTEGER, 'sbName' TEXT, 'number' INTEGER, 'title' TEXT, 'category' INTEGER, 'tune' TEXT, 'wordsBy' TEXT, 'musicBy' TEXT, 'songText' TEXT, 'notes' TEXT, 'usePrivate' BOOL, 'alignV' INTEGER, 'alignH' INTEGER, 'color' INTEGER, 'font' TEXT, 'infoColor' INTEGER, 'infoFont' TEXT, 'endingColor' INTEGER, 'endingFont' TEXT, 'useBack' BOOL, 'backImage' BLOB, 'backName' TEXT, 'style' TEXT)`,
+	`CREATE TABLE IF NOT EXISTS 'song' ('scid' INTEGER, 'songid' INTEGER, 'sbid' INTEGER, 'sbName' TEXT, 'number' INTEGER, 'title' TEXT, 'category' INTEGER, 'tune' TEXT, 'wordsBy' TEXT, 'musicBy' TEXT, 'songText' TEXT, 'notes' TEXT, 'usePrivate' BOOL, 'alignV' INTEGER, 'alignH' INTEGER, 'color' INTEGER, 'font' TEXT, 'infoColor' INTEGER, 'infoFont' TEXT, 'endingColor' INTEGER, 'endingFont' TEXT, 'useBack' BOOL, 'backImage' BLOB, 'backName' TEXT, 'style' TEXT, 'eventStyle' TEXT)`,
 	`CREATE TABLE IF NOT EXISTS 'slideshow' ('scid' INTEGER, 'ssid' INTEGER, 'name' TEXT, 'info' TEXT)`,
 	`CREATE TABLE IF NOT EXISTS 'slides' ('scid' INTEGER, 'sid' INTEGER, 'name' TEXT, 'path' TEXT, 'porder' INTEGER, 'image' BLOB, 'imageSmall' BLOB, 'imagePreview' BLOB)`,
 	`CREATE TABLE IF NOT EXISTS 'media' ('scid' INTEGER, 'name' TEXT, 'path' TEXT, 'aRatio' INTEGER)`,
@@ -326,10 +344,10 @@ func (s *Schedule) Save(path string, bl Blobber) error {
 						back = b
 					}
 				}
-				_, err = tx.Exec(`INSERT INTO song (scid,songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,backImage,style)
-					VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				_, err = tx.Exec(`INSERT INTO song (scid,songid,sbid,sbName,number,title,category,tune,wordsBy,musicBy,songText,notes,backImage,style,eventStyle)
+					VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 					scid, sg.ID, sg.SongbookID, sg.SongbookName, sg.Number, sg.Title, sg.Category, sg.Tune, sg.WordsBy, sg.MusicBy, sg.Text, sg.Notes,
-					back, string(sg.Style))
+					back, string(sg.Style), string(it.Override))
 			}
 		case "slideshow":
 			if ss := it.Slideshow; ss != nil {
@@ -438,6 +456,10 @@ func (s *Schedule) Open(path string) error {
 				// files of the original program have no such column
 				if d.QueryRow("SELECT style FROM song WHERE scid = ?", h.id).Scan(&style) == nil {
 					sg.Style = songs.CleanStyle([]byte(style.String))
+				}
+				var own sql.NullString
+				if d.QueryRow("SELECT eventStyle FROM song WHERE scid = ?", h.id).Scan(&own) == nil {
+					it.Override = songs.CleanStyle([]byte(own.String))
 				}
 				if len(back) > 0 && songs.ImageID(sg.Style) > 0 {
 					s.Blobs[SongBlobKey(sg)] = back

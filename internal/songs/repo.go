@@ -56,6 +56,38 @@ func CleanStyle(b []byte) json.RawMessage {
 	return json.RawMessage(b)
 }
 
+// MergeStyle is a style with the options of another laid over it: each option of over takes the place of base's, a font
+// part by part. Used for what an event sets for one of its songs on top of the song's own options.
+func MergeStyle(base, over []byte) json.RawMessage {
+	var o map[string]json.RawMessage
+	if json.Unmarshal(over, &o) != nil || len(o) == 0 {
+		return CleanStyle(base)
+	}
+	m := map[string]json.RawMessage{}
+	if json.Unmarshal(base, &m) != nil || m == nil {
+		m = map[string]json.RawMessage{}
+	}
+	for k, v := range o {
+		if k == "textFont" || k == "infoFont" || k == "endingFont" {
+			was, now := map[string]json.RawMessage{}, map[string]json.RawMessage{}
+			if json.Unmarshal(m[k], &was) == nil && was != nil && json.Unmarshal(v, &now) == nil {
+				for part, x := range now {
+					was[part] = x
+				}
+				if b, err := json.Marshal(was); err == nil {
+					v = b
+				}
+			}
+		}
+		m[k] = v
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return CleanStyle(base)
+	}
+	return b
+}
+
 func styleArg(s Song) any {
 	if b := CleanStyle(s.Style); b != nil {
 		return string(b)

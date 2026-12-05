@@ -1031,5 +1031,6 @@
 "Theme Override": "Зміна теми",
 "Number:": "Номер:",
 "Set for this song": "Задати для цієї пісні",
-"Edit song": "Редагувати пісню"
+"Edit song": "Редагувати пісню",
+"This font has no Cyrillic letters: the text of the song is shown in another one.": "У цьому шрифті немає кирилиці: текст пісні показується іншим шрифтом."
 }

@@ -771,14 +771,14 @@ func (e *Engine) PreviewSong(s songs.Song, row int) Slide {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	savedState, savedSong, savedBlob := e.state, e.curSong, e.songBlob
-	e.curSong, e.songBlob = s, ""
+	savedState, savedSong, savedBlob, savedPreview := e.state, e.curSong, e.songBlob, e.preview
+	e.curSong, e.songBlob, e.preview = s, "", nil // the song itself, also while a sample is being previewed
 	e.state.Type, e.state.Title, e.state.Notes = "song", s.Title, s.Notes
 	e.state.Items, e.state.Index, e.state.Selection = items, row, []int{row}
 	e.state.MultiVerse = false
 	e.state.Showing, e.state.Cleared = true, false
 	slide := e.slideFor(1)
-	e.state, e.curSong, e.songBlob = savedState, savedSong, savedBlob
+	e.state, e.curSong, e.songBlob, e.preview = savedState, savedSong, savedBlob, savedPreview
 	return slide
 }
 

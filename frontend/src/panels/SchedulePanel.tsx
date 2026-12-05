@@ -12,6 +12,9 @@ import { Icon, useUI, type TabName } from '../lib/ui';
 import type { SavedEvent, ScheduleItem } from '../lib/types';
 import { hasScheduleDrag, readScheduleDrag, resolveScheduleItem } from '../lib/dnd';
 import { useSongMenu } from '../components/useSongMenu';
+import OverrideButton from '../components/OverrideButton';
+import OverrideDialog from '../dialogs/OverrideDialog';
+import { canOverride } from '../lib/songStyle';
 
 const tabOf: Record<ScheduleItem['type'], TabName> = { bible: 'bible', song: 'songs', slideshow: 'pictures', media: 'media', announce: 'announce' };
 
@@ -20,6 +23,8 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
   const canUndo = useCanUndo('schedule');
   const ui = useUI();
   const songMenu = useSongMenu();
+  // the song row whose theme options are being edited
+  const [overriding, setOverriding] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [eventDialog, setEventDialog] = useState<'save' | 'open' | null>(null);
   // the open event: Save writes the Schedule into it, Close takes it out of the Schedule
@@ -219,6 +224,7 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
             <Icon name={scheduleIcons[it.type]} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.name}</span>
             {it.missing && <MissingMark />}
+            {canOverride(it) && <OverrideButton set={!!it.override} onClick={() => setOverriding(i)} />}
             <button
               className="sched-del"
               title={t('Remove from Schedule')}
@@ -239,6 +245,16 @@ export default function SchedulePanel({ selected, setSelected, onAdd }: { select
         <button onClick={() => setEventDialog('open')}>{t('Event Manager')}</button>
       </div>
       {songMenu.menu}
+      {overriding !== null && schedule.items[overriding]?.song && (
+        <OverrideDialog song={schedule.items[overriding].song!} name={schedule.items[overriding].name} value={schedule.items[overriding].override}
+          onApply={(o) => {
+            const it = { ...schedule.items[overriding], override: o };
+            api.scheduleOverride(overriding, o).then(() => {
+              // the song previewed from this row takes the new options at once
+              if (selected === overriding) ui.actions(tabOf[it.type])?.showFromSchedule?.(it);
+            }).catch(failed);
+          }} onClose={() => setOverriding(null)} />
+      )}
       {eventDialog === 'save' && <SaveEventDialog fromSchedule onClose={() => setEventDialog(null)} />}
       {eventDialog === 'open' && <OpenEventDialog lockedId={dirty ? current?.id : undefined} onOpen={openEvent} onClose={() => setEventDialog(null)} />}
     </div>

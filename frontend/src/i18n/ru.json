@@ -926,5 +926,6 @@
 "Theme Override": "Изменение темы",
 "Number:": "Номер:",
 "Set for this song": "Задать для этой песни",
-"Edit song": "Редактировать песню"
+"Edit song": "Редактировать песню",
+"This font has no Cyrillic letters: the text of the song is shown in another one.": "В этом шрифте нет кириллицы: текст песни показывается другим шрифтом."
 }

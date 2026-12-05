@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"time"
@@ -158,10 +159,13 @@ func (s *Server) liveRoutes() {
 		case "song":
 			if it.Song != nil {
 				key := ""
-				if _, has := e.Schedule.Blob(schedule.SongBlobKey(*it.Song)); has {
+				if _, has := e.Schedule.Blob(schedule.SongBlobKey(*it.Song)); has && songs.ImageID(it.Override) == 0 {
 					key = schedule.SongBlobKey(*it.Song)
 				}
-				e.ShowSong(*it.Song, 0, key)
+				// the schedule holds a copy made when the song was added: show the song as it is now, with the options it has now
+				sg := *s.current([]schedule.Item{it})[0].Song
+				sg.Style = songs.MergeStyle(sg.Style, it.Override)
+				e.ShowSong(sg, 0, key)
 			}
 		case "slideshow":
 			if it.Slideshow != nil {
@@ -329,6 +333,23 @@ func (s *Server) liveRoutes() {
 			it.Name = schedule.Label(it)
 		}
 		e.Schedule.Add(it)
+		s.broadcastSchedule()
+		ok(w)
+	})
+	// the theme options of one song of the schedule, for this schedule (or event) only
+	m.HandleFunc("POST /api/schedule/override", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Index    int             `json:"index"`
+			Override json.RawMessage `json:"override"`
+		}
+		if err := readJSON(r, &in); err != nil {
+			writeErr(w, 400, err)
+			return
+		}
+		if !e.Schedule.SetOverride(in.Index, in.Override) {
+			writeErr(w, 404, fmtErr("no such song in the schedule"))
+			return
+		}
 		s.broadcastSchedule()
 		ok(w)
 	})

@@ -1,7 +1,7 @@
 import { trackPicker } from './picker';
 import { liveSent, report } from './diag';
 import type {
-  Announcement, BibleInfo, Book, Bootstrap, ChapterVerse, CountRow, MediaItem, Module, SavedEvent, ScheduleItem, ScheduleState,
+  Announcement, BibleInfo, Book, Bootstrap, ChapterVerse, CountRow, MediaItem, Module, SavedEvent, ScheduleItem, ScheduleState, SongStyle,
   InstallInfo, InstallOptions, UninstallOptions, RenderSlide, ThemeImage, UpdateStatus, SearchHit, Settings, Slide, SlideShow, SlideShowFull, Song, Songbook, Theme, ThemeInfo, Screen,
 } from './types';
 
@@ -185,6 +185,7 @@ export const api = {
   // schedule
   schedule: () => get<ScheduleState>('/api/schedule'),
   scheduleAdd: (item: ScheduleItem) => post('/api/schedule/add', item),
+  scheduleOverride: (index: number, override?: SongStyle) => post('/api/schedule/override', { index, override: override ?? null }),
   scheduleRemove: (index: number) => post('/api/schedule/remove', { index }),
   scheduleMove: (from: number, to: number) => post('/api/schedule/move', { From: from, To: to }),
   scheduleClear: () => post('/api/schedule/clear'),

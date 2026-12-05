@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import BackgroundSection, { themePool } from './BackgroundSection';
 import Modal, { alertDialog, confirmDialog } from '../components/Modal';
 import { api } from '../lib/api';
 import { useStore } from '../lib/store';
+import { usePresent } from '../lib/usePresent';
 import { pickFiles, downloadURL } from '../lib/files';
 import { t } from '../i18n';
-import type { RenderSlide, Settings, Theme, ThemeInfo } from '../lib/types';
+import type { Settings, Theme, ThemeInfo } from '../lib/types';
 import NameInfoDialog from './NameInfoDialog';
 import { ColorField } from '../components/Pickers';
-import SlidePreview, { TransitionPreview, type PresentControl } from './SlidePreview';
+import SlidePreview, { TransitionPreview } from './SlidePreview';
 import { TransitionSection } from './UiSections';
 import { BiblePage, SongPage } from './SettingsDialog';
 
@@ -45,45 +46,8 @@ export default function ThemeEditor({ s, setS, currentId, onUse, onClose }: {
   const [hover, setHover] = useState<{ tab: Tab; patch: object } | null>(null);
 
   // the Preview button: the sample on the previews goes to the real displays until it is turned off or the editor closes
-  const [presenting, setPresenting] = useState(false);
-  // on a single screen the preview covers the editor, and the keyboard stays with the editor: Esc then turns the preview off
-  // (a second one closes the editor) instead of closing the editor under it
-  const { live, boot } = useStore();
-  const escStopsPreview = presenting && live.singleScreen;
-  // the displays going dark while the preview is on (Esc on the preview itself, the server ending it) turns the Preview
-  // button off: left on, it would bring the preview back with the next change of the sample
-  const shown = live.singleScreen ? live.showing : live.displayOn;
-  const seenShown = useRef(false);
-  useEffect(() => {
-    if (!presenting) { seenShown.current = false; return; }
-    if (shown) seenShown.current = true;
-    else if (seenShown.current) setPresenting(false);
-  }, [presenting, shown]);
-  useEffect(() => {
-    if (!escStopsPreview) return;
-    const h = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      setPresenting(false);
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [escStopsPreview]);
-  const lastSlide = useRef<RenderSlide | null>(null);
-  const present: PresentControl = {
-    on: presenting,
-    toggle: () => setPresenting((on) => !on),
-    send: (slide) => { lastSlide.current = slide; api.previewSlide(slide).catch(() => {}); },
-  };
-  useEffect(() => {
-    if (!presenting) return;
-    const keep = window.setInterval(() => { if (lastSlide.current) api.previewSlide(lastSlide.current).catch(() => {}); }, 10000);
-    return () => {
-      window.clearInterval(keep);
-      api.clearPreview().catch(() => {});
-    };
-  }, [presenting]);
+  const { boot } = useStore();
+  const { present, escStopsPreview } = usePresent();
 
   const reloadList = async () => setList(await api.themes());
   useEffect(() => { reloadList(); }, []);
