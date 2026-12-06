@@ -8,16 +8,16 @@ Church projection software to display Bible, Songs, or Slide shows on one or mor
 
 ## Install
 
-Download the latest release from [Releases](../../releases) and unpack it.
+Download the latest release for your system and unpack it. The links always give the newest version; older ones are on [Releases](../../releases), where the files carry the version in their name (`WordProjector-<version>-macos-arm64.zip`).
 
-| System                | File                                         |
-|-----------------------|----------------------------------------------|
-| macOS (Apple Silicon) | `WordProjector-<version>-macos-arm64.zip`    |
-| macOS (Intel)         | `WordProjector-<version>-macos-x64.zip`      |
-| Windows (arm64)       | `WordProjector-<version>-windows-arm64.zip`  |
-| Windows (x64)         | `WordProjector-<version>-windows-x64.zip`    |
-| Linux (arm64)         | `WordProjector-<version>-linux-arm64.tar.gz` |
-| Linux (x64)           | `WordProjector-<version>-linux-x64.tar.gz`   |
+| System | Download |
+|---|---|
+| macOS (Apple Silicon) | [`WordProjector-macos-arm64.zip`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-macos-arm64.zip) |
+| macOS (Intel) | [`WordProjector-macos-x64.zip`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-macos-x64.zip) |
+| Windows (arm64) | [`WordProjector-windows-arm64.zip`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-windows-arm64.zip) |
+| Windows (x64) | [`WordProjector-windows-x64.zip`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-windows-x64.zip) |
+| Linux (arm64) | [`WordProjector-linux-arm64.tar.gz`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-linux-arm64.tar.gz) |
+| Linux (x64) | [`WordProjector-linux-x64.tar.gz`](https://github.com/frifox/wordprojector/releases/latest/download/WordProjector-linux-x64.tar.gz) |
 
 No installation is necessary - Word Projector can run as-is from any location. However, for convenience, on first launch you will be presented with an option to install it.
 
