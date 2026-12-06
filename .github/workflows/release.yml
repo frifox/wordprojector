@@ -170,6 +170,12 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Copies under fixed names
+        # for download links that always give the newest release: releases/latest/download/WordProjector-<system>.<ext>
+        # (the website links to these). Made before the checksums, so that they are listed there too.
+        run: |
+          cd artifacts
+          for f in WordProjector-*; do cp "$f" "${f/-$GITHUB_REF_NAME/}"; done
       - name: Checksums
         run: cd artifacts && sha256sum * > checksums.txt # the program checks its downloads against this file
       - name: Release notes
