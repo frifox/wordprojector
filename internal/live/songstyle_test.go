@@ -26,7 +26,7 @@ func TestSongSlideUsesSongStyle(t *testing.T) {
 	}
 }
 
-// The song's background options replace the theme's, with a picture from the song's own pool behind a see-through color.
+// The song's background options replace the theme's, with a picture from the song's own pool over the color.
 func TestSongSlideBackground(t *testing.T) {
 	d, err := db.Open(filepath.Join(t.TempDir(), "wordprojector.sqlite"))
 	if err != nil {
@@ -43,7 +43,7 @@ func TestSongSlideBackground(t *testing.T) {
 	}
 	song := songs.Song{ID: id, Style: []byte(fmt.Sprintf(`{"backgroundColor":"#112233","backgroundOpacity":40,"useBackground":true,"imageId":%d,"backgroundFit":2}`, img))}
 	bg := e.songBackground(song)
-	if bg.Color != "#112233" || bg.Clear != 60 || bg.Under == nil || bg.Under.URL != fmt.Sprintf("/api/song-images/%d", img) || bg.Under.Fit != "contain" {
+	if bg.Color != "#112233" || bg.Cover != 40 || bg.Under == nil || bg.Under.URL != fmt.Sprintf("/api/song-images/%d", img) || bg.Under.Fit != "contain" {
 		t.Fatalf("%+v %+v", bg, bg.Under)
 	}
 	// another song may not use it
@@ -51,7 +51,7 @@ func TestSongSlideBackground(t *testing.T) {
 	if bg := e.songBackground(song); bg.Under != nil {
 		t.Fatalf("%+v", bg.Under)
 	}
-	if bg := e.songBackground(songs.Song{ID: id}); bg.Color != e.Theme.BackgroundColor || bg.Clear != 0 {
+	if bg := e.songBackground(songs.Song{ID: id}); bg.Color != e.Theme.BackgroundColor || bg.Cover != 100 {
 		t.Fatalf("%+v", bg)
 	}
 }

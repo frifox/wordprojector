@@ -37,8 +37,8 @@ function isOwn(own: SongStyle, key: string): boolean {
 /** The song's options with one more: it starts as what the theme in use has. */
 function withOption(base: Look, own: SongStyle, key: string): SongStyle {
   const [k, part] = key.split('.');
-  // the scaling of the picture goes with "add background image"
-  if (k === 'useBackground') return { ...own, useBackground: base.useBackground, backgroundFit: base.backgroundFit };
+  // the scaling and the opacity of the picture go with "add background media"
+  if (k === 'useBackground') return { ...own, useBackground: base.useBackground, backgroundFit: base.backgroundFit, backgroundOpacity: base.backgroundOpacity };
   if (!part) return { ...own, [k]: base[k as keyof Look] };
   return { ...own, [k]: { ...own[k as FontKey], [part]: base[k as FontKey][part as keyof Font] } };
 }
@@ -52,7 +52,7 @@ function without(own: SongStyle, key: string): SongStyle | undefined {
     if (Object.keys(font).length) next[k] = font;
     else delete next[k];
   } else delete next[k];
-  if (k === 'useBackground') { delete next.imageId; delete next.backgroundFit; }
+  if (k === 'useBackground') { delete next.imageId; delete next.backgroundFit; delete next.backgroundOpacity; }
   return Object.keys(next).length ? next as SongStyle : undefined;
 }
 
@@ -60,8 +60,8 @@ function without(own: SongStyle, key: string): SongStyle | undefined {
 function changed(own: SongStyle, patch: Partial<Look>): SongStyle {
   const next: Record<string, unknown> = { ...own };
   for (const [k, v] of Object.entries(patch)) {
-    // the chosen picture and its scaling are not options of their own: they go with "add background image"
-    if ((k === 'imageId' || k === 'backgroundFit') && own.useBackground !== undefined) { next[k] = v; continue; }
+    // the chosen picture, its scaling and its opacity are not options of their own: they go with "add background media"
+    if ((k === 'imageId' || k === 'backgroundFit' || k === 'backgroundOpacity') && own.useBackground !== undefined) { next[k] = v; continue; }
     if (next[k] === undefined) continue;
     if (!FONTS.includes(k)) { next[k] = v; continue; }
     // a font arrives whole: only the parts set for the song are kept
@@ -127,13 +127,13 @@ export default function SongStyleForm({ theme, value, onChange, mediaOwner, text
           <div className="row" style={{ gap: 8 }}>
             <span>{t('Color:')}</span>
             {wrap('backgroundColor', <ColorField bare value={v.backgroundColor} onChange={(c) => apply({ backgroundColor: c })} />)}
+          </div>
+        )}
+        opacity={(
+          <div className="row" style={{ gap: 8 }}>
             <span>{t('Opacity:')}</span>
-            {wrap('backgroundOpacity', (
-              <span className="row">
-                <input type="range" min={0} max={100} step={1} value={v.backgroundOpacity} onChange={(e) => apply({ backgroundOpacity: Number(e.target.value) })} />
-                <span style={{ minWidth: 40 }}>{v.backgroundOpacity} %</span>
-              </span>
-            ))}
+            <input type="range" min={0} max={100} step={1} value={v.backgroundOpacity} onChange={(e) => apply({ backgroundOpacity: Number(e.target.value) })} />
+            <span style={{ minWidth: 40 }}>{v.backgroundOpacity} %</span>
           </div>
         )} />
     </>

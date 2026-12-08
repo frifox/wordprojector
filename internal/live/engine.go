@@ -1087,8 +1087,8 @@ func (e *Engine) passiveBackground(d int) Background {
 	return Background{Type: "color", Color: "#000000"}
 }
 
-// textBackground is the color behind Bible, song and announcement text, as opaque as the theme says. What shows through
-// is the picture the theme has for the idle screen, if it uses one, else black.
+// textBackground is the color behind Bible, song and announcement text, with the picture the theme has for the idle
+// screen over it (if it uses one), as opaque as the theme says.
 func (e *Engine) textBackground() Background {
 	return e.themeBackground(e.Theme)
 }
@@ -1098,11 +1098,11 @@ func (e *Engine) themeBackground(th theme.Theme) Background {
 	if color == "" {
 		color = "#000000"
 	}
-	bg := Background{Type: "color", Color: color, Clear: 100 - th.BackgroundOpacity}
-	if bg.Clear < 0 || bg.Clear > 100 {
-		bg.Clear = 0
+	bg := Background{Type: "color", Color: color, Cover: th.BackgroundOpacity}
+	if bg.Cover < 0 || bg.Cover > 100 {
+		bg.Cover = 0
 	}
-	if bg.Clear > 0 {
+	if bg.Cover > 0 {
 		if p := th.Passive; p.UseBackground && p.ImageID > 0 {
 			fit := map[int]string{0: "fill", 1: "cover", 2: "contain"}[p.BackgroundFit]
 			u := themeImage(th.ID, p, e.bgVer, fit)
@@ -1117,7 +1117,7 @@ func (e *Engine) themeBackground(th theme.Theme) Background {
 func (e *Engine) songBackground(song songs.Song) Background {
 	th, own := e.Theme.WithSongBackground(song.Style)
 	bg := e.themeBackground(th)
-	if own == 0 || bg.Clear == 0 || !th.Passive.UseBackground {
+	if own == 0 || bg.Cover == 0 || !th.Passive.UseBackground {
 		return bg
 	}
 	fit := map[int]string{0: "fill", 1: "cover", 2: "contain"}[th.Passive.BackgroundFit]

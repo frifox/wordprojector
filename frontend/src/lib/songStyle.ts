@@ -18,7 +18,7 @@ export function themeWithStyle(theme: Theme, style?: SongStyle): Theme {
   return {
     ...theme,
     backgroundColor: backgroundColor ?? theme.backgroundColor,
-    backgroundOpacity: backgroundOpacity ?? theme.backgroundOpacity,
+    backgroundOpacity: useBackground === undefined ? theme.backgroundOpacity : backgroundOpacity ?? theme.backgroundOpacity,
     passive: { ...theme.passive, useBackground: useBackground ?? theme.passive.useBackground, backgroundFit: backgroundFit ?? theme.passive.backgroundFit },
     song: {
       ...theme.song, ...song,

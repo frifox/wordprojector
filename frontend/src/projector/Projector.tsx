@@ -206,7 +206,7 @@ function Stage({ slide, width, height, videoRef, socket, disp, state, instant }:
     ); };
   return (
     <>
-      {bgVideo?.url && <div key="bgvideo" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}><LoopVideo key={bgVideo.url} url={bgVideo.url} fit={bgVideo.fit || 'fill'} /></div>}
+      {bgVideo?.url && <div key="bgvideo" style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: slide?.background?.type === 'color' ? slide.background.color || '#000' : '#000' }}><LoopVideo key={bgVideo.url} url={bgVideo.url} fit={bgVideo.fit || 'fill'} style={{ opacity: slide?.background?.type === 'color' ? Math.max(0, Math.min(100, slide.background.cover ?? 0)) / 100 : 1 }} /></div>}
       {layers.map((l, i) => render(l, i === layers.length - 1, layers[i + 1]))}
     </>
   );

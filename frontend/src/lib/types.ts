@@ -209,7 +209,7 @@ export type SongStyle = Partial<Omit<SongSettings, 'useShadow' | 'useBlurShadow'
 export interface Theme extends ThemeInfo {
   /** the color of the screen behind the text */
   backgroundColor: string;
-  /** how opaque that color is, in percent; less lets the picture of the theme show through */
+  /** how opaque the picture or video of the theme is over the color, in percent (the color itself is solid) */
   backgroundOpacity: number;
   bible: BibleSettings;
   song: SongSettings;
@@ -348,9 +348,9 @@ export interface Background {
   url?: string;
   /** how an image fills the screen: cover, contain or fill (stretch, the default) */
   fit?: 'cover' | 'contain' | 'fill';
-  /** how see-through a color is, in percent (0 or missing is solid) */
-  clear?: number;
-  /** what shows through a see-through color: the picture of the theme, else black */
+  /** how opaque the picture in `under` is, in percent (0 or missing: it is not seen) */
+  cover?: number;
+  /** the picture or video of the theme, drawn over the color */
   under?: Background;
 }
 

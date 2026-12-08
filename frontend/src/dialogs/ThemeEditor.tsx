@@ -207,6 +207,10 @@ export default function ThemeEditor({ s, setS, currentId, onUse, onClose }: {
                 <div className="row" style={{ gap: 8 }}>
                   <span>{t('Color:')}</span>
                   <ColorField bare value={th.backgroundColor || '#000000'} onChange={(c) => upd((tm) => { tm.backgroundColor = c; })} />
+                </div>
+              )}
+              opacity={(
+                <div className="row" style={{ gap: 8 }}>
                   <span>{t('Opacity:')}</span>
                   <input type="range" min={0} max={100} step={1} value={th.backgroundOpacity ?? 100} onChange={(e) => upd((tm) => { tm.backgroundOpacity = Number(e.target.value); })} />
                   <span style={{ minWidth: 40 }}>{th.backgroundOpacity ?? 100} %</span>

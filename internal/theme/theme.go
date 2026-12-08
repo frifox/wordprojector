@@ -126,11 +126,11 @@ func (t Theme) WithSongBackground(style []byte) (out Theme, image int64) {
 	if o.BackgroundColor != nil {
 		out.BackgroundColor = *o.BackgroundColor
 	}
+	if o.UseBackground == nil {
+		return out, 0 // the choice of a picture, its scaling and its opacity go with the option to have one
+	}
 	if o.BackgroundOpacity != nil {
 		out.BackgroundOpacity = percent(*o.BackgroundOpacity)
-	}
-	if o.UseBackground == nil {
-		return out, 0 // the choice of a picture and its scaling go with the option to have one
 	}
 	out.Passive.UseBackground = *o.UseBackground
 	if !*o.UseBackground {
@@ -148,7 +148,7 @@ type Theme struct {
 	Info
 	// BackgroundColor is the color of the screen behind the text.
 	BackgroundColor string `json:"backgroundColor"`
-	// BackgroundOpacity is how opaque that color is, in percent: less lets the picture of the theme show through.
+	// BackgroundOpacity is how opaque the picture or video of the theme is over the background color, in percent (the color itself is solid).
 	BackgroundOpacity int   `json:"backgroundOpacity"`
 	Bible             Bible `json:"bible"`
 	Song            Song   `json:"song"`

@@ -3,7 +3,7 @@ import type { AnnounceSlide, Background, BibleSlide, RenderSlide, SongSlide } fr
 import LoopVideo from './LoopVideo';
 import { alignCss, endingStrings, fitText, fitWrapped, fontCss, fontPx, fontProps, justifyCss, lineBox, measureText, shadowCss } from './fit';
 
-/** The video a background plays, when it has one: the background itself, or the picture under a see-through color. */
+/** The video a background plays, when it has one: the background itself, or the picture over its color. */
 export function bgVideoOf(bg: Background | undefined): Background | undefined {
   if (!bg) return undefined;
   if (bg.type === 'video') return bg;
@@ -26,15 +26,16 @@ export default function SlideView({ slide, width, height, hollow = false, still 
     overflow: 'hidden',
     background: hollow ? 'transparent' : '#000',
   };
-  // a see-through color lets the picture under it show (black when there is none)
+  // the color is solid; the picture of the theme lies over it, as opaque as `cover` says
   const under = bg.type === 'color' ? bg.under : undefined;
+  const cover = Math.max(0, Math.min(100, bg.cover ?? 0)) / 100;
   return (
     <div style={style}>
+      {bg.type === 'color' && !(hollow && under?.type === 'video') && <div style={{ position: 'absolute', inset: 0, background: bg.color || '#000' }} />}
       {under?.type === 'image' && under.url && (
-        <img src={under.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: under.fit || 'fill' }} draggable={false} />
+        <img src={under.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: under.fit || 'fill', opacity: cover }} draggable={false} />
       )}
-      {under?.type === 'video' && under.url && !hollow && <LoopVideo key={under.url} url={under.url} fit={under.fit || 'fill'} still={still} />}
-      {bg.type === 'color' && <div style={{ position: 'absolute', inset: 0, background: bg.color || '#000', opacity: 1 - (bg.clear ?? 0) / 100 }} />}
+      {under?.type === 'video' && under.url && !hollow && <LoopVideo key={under.url} url={under.url} fit={under.fit || 'fill'} still={still} style={{ opacity: cover }} />}
       {bg.type === 'image' && bg.url && (
         <img src={bg.url} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: bg.fit || 'fill' }} draggable={false} />
       )}

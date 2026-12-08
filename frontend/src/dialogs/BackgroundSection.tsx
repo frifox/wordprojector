@@ -122,8 +122,8 @@ function ScaleIcon({ mode }: { mode: number }) {
  * one chosen from it (kept when the theme or song is saved), and how it fills the screen. For a song, wrap lets each
  * option be set for it, and the pool is locked while it follows the theme.
  */
-export default function BackgroundSection({ pool, v, onChange, onPool, top, wrap, locked }: {
-  pool: Pool; v: PassiveSettings; onChange: (p: Partial<PassiveSettings>) => void; onPool: (ids: number[]) => void; top?: React.ReactNode; wrap?: OptionWrap; locked?: boolean;
+export default function BackgroundSection({ pool, v, onChange, onPool, top, opacity, wrap, locked }: {
+  pool: Pool; v: PassiveSettings; onChange: (p: Partial<PassiveSettings>) => void; onPool: (ids: number[]) => void; top?: React.ReactNode; opacity?: React.ReactNode; wrap?: OptionWrap; locked?: boolean;
 }) {
   const { boot } = useStore();
   // the pictures this theme keeps
@@ -234,9 +234,9 @@ export default function BackgroundSection({ pool, v, onChange, onPool, top, wrap
       <legend>{t('Background')}</legend>
       {top}
       {wrap ? (
-        <div style={{ margin: '10px 0 6px' }}>{wrap('useBackground', null, { label: t('Add Background Image'), value: v.useBackground, set: (x) => onChange({ useBackground: x }) })}</div>
+        <div style={{ margin: '10px 0 6px' }}>{wrap('useBackground', null, { label: t('Add Background Media'), value: v.useBackground, set: (x) => onChange({ useBackground: x }) })}</div>
       ) : (
-        <label className="chk" style={{ margin: top ? '10px 0 6px' : '0 0 6px' }}><input type="checkbox" checked={v.useBackground} onChange={(e) => onChange({ useBackground: e.target.checked })} />{t('Add Background Image')}</label>
+        <label className="chk" style={{ margin: top ? '10px 0 6px' : '0 0 6px' }}><input type="checkbox" checked={v.useBackground} onChange={(e) => onChange({ useBackground: e.target.checked })} />{t('Add Background Media')}</label>
       )}
       {/* without the picture the rest of the section fades: the pictures, how they fill the screen, their sizes */}
       <div style={{ opacity: v.useBackground ? 1 : 0.45, transition: 'opacity 0.2s ease' }}>
@@ -264,8 +264,10 @@ export default function BackgroundSection({ pool, v, onChange, onPool, top, wrap
           </div>
         </div>
         </fieldset>
+        {/* for a song the opacity goes with "add background media", like the scaling */}
+        {opacity && <fieldset className="plain" disabled={!!wrap && (!!locked || !v.useBackground)} style={{ opacity: wrap && locked ? 0.45 : 1, margin: '8px 0 0' }}>{opacity}</fieldset>}
         <div className="col" style={{ marginTop: 6, gap: 4, alignItems: wrap ? 'flex-start' : undefined }}>
-          {/* for a song the scaling is part of "add background image": its own to set when that is set to Yes */}
+          {/* for a song the scaling is part of "add background media": its own to set when that is set to Yes */}
           <fieldset className="plain" disabled={!!wrap && (!!locked || !v.useBackground)} style={{ opacity: wrap && locked ? 0.45 : 1 }}>
             <div className="row" style={{ gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }} role="radiogroup" aria-label={t('Image scaling:')}>
               {([[1, t('Fill')], [2, t('Fit')], [0, t('Scale')]] as const).map(([value, label]) => (
