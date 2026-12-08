@@ -1,9 +1,11 @@
 package main
 
-// The icon and version of WordProjector.exe are in the rsrc_windows_*.syso files next to this one (the linker picks them up
-// for Windows builds). Run `go generate ./cmd/wordprojector` after changing build/icon.png to make them again.
+// The icon, version and manifest of WordProjector.exe are in the rsrc_windows_*.syso files next to this one (the linker picks
+// them up for Windows builds); winres/winres.json describes them. Run `go generate ./cmd/wordprojector` after changing
+// winres/ (the icons there are build/icon.png in several sizes). The manifest asks for the common controls version 6: without
+// it a dialog cannot have its own button names (the "Port in use" question showed only Yes and No).
 //
-//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --icon ../../build/icon.png --manifest none --product-name "Word Projector" --file-description "Word Projector" --original-filename WordProjector.exe --copyright "GNU GPL v3" --arch amd64,arm64
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64,arm64
 
 import (
 	"encoding/json"
