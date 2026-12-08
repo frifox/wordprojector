@@ -144,7 +144,10 @@ func installable(exe string) (bool, string) {
 	if exe == "" {
 		return false, "The place of the running program is not known."
 	}
-	if strings.Contains(exe, string(filepath.Separator)+"go-build") || strings.HasPrefix(exe, os.TempDir()+string(filepath.Separator)) {
+	// Windows unpacks a program that is opened inside a zip into the temp folder: that one can be installed (the copy is made
+	// from there), only a development build (go run) cannot
+	inTemp := strings.HasPrefix(exe, os.TempDir()+string(filepath.Separator)) && runtime.GOOS != "windows"
+	if strings.Contains(exe, string(filepath.Separator)+"go-build") || inTemp {
 		return false, "This copy is run from a temporary folder (a development build)."
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(exe), appdata.DBFileName)); err == nil {
