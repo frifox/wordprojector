@@ -8,7 +8,7 @@ Church projection software to display Bible, Songs, or Slide shows on one or mor
 
 ## Install
 
-Download the latest release for your system and unpack it. The links always give the newest version; older ones are on [Releases](../../releases), where the files carry the version in their name (`WordProjector-<version>-macos-arm64.zip`).
+Download the latest release for your system and unpack it. The links always give the newest version; older ones are on [Releases](../../releases).
 
 | System | Download |
 |---|---|

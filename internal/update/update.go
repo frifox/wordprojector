@@ -464,7 +464,11 @@ func (u *Updater) listFromFeed(ctx context.Context) ([]Release, error) {
 		rel.Notes = strings.TrimSpace(html.UnescapeString(tagText.ReplaceAllString(e.Content, " ")))
 		if suf != "" {
 			base := u.Web + "/releases/download/" + tag + "/"
-			rel.asset = &asset{Name: "WordProjector-" + tag + suf, URL: base + "WordProjector-" + tag + suf}
+			name := "WordProjector" + suf // the files of a release have no version in their name (those before 2026-12-07 do)
+			if tag < "2026-12-07" {
+				name = "WordProjector-" + tag + suf
+			}
+			rel.asset = &asset{Name: name, URL: base + name}
 			rel.sums = &asset{Name: "checksums.txt", URL: base + "checksums.txt"}
 			rel.Installable = true
 		}
