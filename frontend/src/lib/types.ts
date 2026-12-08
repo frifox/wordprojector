@@ -583,6 +583,8 @@ export interface ProgressMsg {
 export interface InstallInfo {
   os: 'windows' | 'darwin' | 'linux' | string;
   canInstall: boolean;
+  /** the build has the installer */
+  supported?: boolean;
   why?: string;
   installed: boolean;
   exe: string;

@@ -47,6 +47,7 @@ type Marker struct {
 type Info struct {
 	OS         string `json:"os"`
 	CanInstall bool   `json:"canInstall"`
+	Supported  bool   `json:"supported"` // this build has the installer (Windows builds without it do not)
 	Why        string `json:"why,omitempty"` // when it cannot be installed
 	Installed  bool   `json:"installed"`
 	Exe        string `json:"exe"`
@@ -168,7 +169,7 @@ func Status(uninstallMode bool) Info {
 		return Info{OS: runtime.GOOS, Exe: exe, Why: setupOffReason}
 	}
 	dropStaleEntry()
-	in := Info{OS: runtime.GOOS, Exe: exe, Uninstall: uninstallMode, HasStart: hasStart()}
+	in := Info{OS: runtime.GOOS, Supported: true, Exe: exe, Uninstall: uninstallMode, HasStart: hasStart()}
 	in.DefaultDir, in.FolderName = defaultDir()
 	in.CanInstall, in.Why = installable(exe)
 	if d, err := appdata.Dir(); err == nil {

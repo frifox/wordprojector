@@ -57,8 +57,9 @@ export default function SettingsDialog({ onClose, initialPage }: { onClose: () =
     { id: 'general', label: t('General') }, { id: 'display', label: t('Display') }, { id: 'hotkeys', label: t('Hotkeys') },
     { id: 'remote', label: t('Remote') },
     { id: 'updates', label: t('Updates') },
-    // a program that cannot be moved (a development build, a portable copy) has nothing to install
-    ...(install && (install.canInstall || install.installed) ? [{ id: 'install' as Page, label: install.installed ? t('Uninstall') : t('Install') }] : []),
+    // a program that cannot be moved (a development build, a portable copy) has nothing to install; on Windows the page is
+    // there anyway, and tells why it cannot
+    ...(install && (install.canInstall || install.installed || (install.supported && install.os === 'windows')) ? [{ id: 'install' as Page, label: install.installed ? t('Uninstall') : t('Install') }] : []),
   ];
   const headers: Record<Page, string> = { general: t('General Word Projector Settings'), display: t('Display Settings'), hotkeys: t('Global Hotkeys'), remote: t('Remote Access Settings'), updates: t('Updates'), install: install?.installed ? t('Uninstall Word Projector') : t('Install Word Projector') };
 
