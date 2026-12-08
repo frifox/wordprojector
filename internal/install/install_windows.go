@@ -1,8 +1,9 @@
 //go:build windows && winsetup
 
-// This is the Windows installer and uninstaller. It is switched off in the Windows builds for now (some antivirus programs
-// take a program that copies itself, makes shortcuts and an uninstall entry for malware): it is compiled in only with
-// -tags winsetup, which build/dist.sh and the release workflow do not pass. See install_windows_off.go.
+// This is the Windows installer and uninstaller. It is compiled in with -tags winsetup, which build/dist.sh and the release
+// workflow pass. Some antivirus programs took a program that copies itself, makes shortcuts and an uninstall entry for
+// malware, so the program does not offer to install when it starts on Windows (the frontend, Operator.tsx); it is in
+// Settings only. Without the tag the build cannot install: see install_windows_off.go.
 
 package install
 

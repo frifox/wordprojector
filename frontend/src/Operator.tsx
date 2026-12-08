@@ -73,7 +73,8 @@ export default function Operator() {
     askedInstall.current = true;
     api.installInfo().then((info) => {
       if (info.uninstall && info.installed) setDialog({ kind: 'uninstall', info });
-      else if (info.canInstall && !info.installed && !settings.app.skipInstallPrompt) setDialog({ kind: 'install', info });
+      // not asked on Windows for now: there the install is offered in Settings only (the offer on start comes back once antivirus programs leave the installer alone)
+      else if (info.canInstall && !info.installed && info.os !== 'windows' && !settings.app.skipInstallPrompt) setDialog({ kind: 'install', info });
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boot.desktop]);

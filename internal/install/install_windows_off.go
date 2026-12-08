@@ -4,9 +4,9 @@ package install
 
 import "errors"
 
-// The Windows builds cannot install or uninstall themselves for now: the code that does (copying the program, shortcuts, an
-// uninstall entry, a helper that deletes things after the program has quit) is what some antivirus programs took for
-// malware. install_windows.go has it, compiled in only with -tags winsetup. Everything below only says "not available".
+// A Windows build without -tags winsetup cannot install or uninstall itself (the release builds pass the tag): the code that
+// does (copying the program, shortcuts, an uninstall entry, a helper that deletes things after the program has quit) is what
+// some antivirus programs took for malware. install_windows.go has it. Everything below only says "not available".
 
 const setupEnabled = false
 

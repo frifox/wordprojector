@@ -81,10 +81,10 @@ jobs:
         env:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: '0'
-        # no -tags winsetup: the Windows builds do not install or uninstall themselves for now (see internal/install/install_windows.go)
+        # -tags winsetup: the Windows builds can install and uninstall themselves (Settings > Install); see internal/install/install_windows.go
         run: |
           mkdir -p dist
-          go build -ldflags "-s -w -H windowsgui -X main.version=${{ steps.ver.outputs.version }} -X main.commit=${{ github.sha }}" -o dist/WordProjector.exe ./cmd/wordprojector
+          go build -tags winsetup -ldflags "-s -w -H windowsgui -X main.version=${{ steps.ver.outputs.version }} -X main.commit=${{ github.sha }}" -o dist/WordProjector.exe ./cmd/wordprojector
       - name: Sign Windows
         # signed with Microsoft's Artifact Signing when the secrets are set (see below); without them the program is left unsigned
         # and Windows SmartScreen / Defender may warn about it. Secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (the app
