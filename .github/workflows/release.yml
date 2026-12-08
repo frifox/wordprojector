@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write # for signing the Windows program (Azure login without a stored password)
 
 jobs:
   build:
@@ -38,6 +39,8 @@ jobs:
             goarch: arm64
             name: linux-arm64
     runs-on: ${{ matrix.os }}
+    # the Azure login for signing is allowed for this environment only (its name is in the federated credential: repo:<owner>/<repo>:environment:release)
+    environment: release
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -82,6 +85,32 @@ jobs:
         run: |
           mkdir -p dist
           go build -ldflags "-s -w -H windowsgui -X main.version=${{ steps.ver.outputs.version }} -X main.commit=${{ github.sha }}" -o dist/WordProjector.exe ./cmd/wordprojector
+      - name: Sign Windows
+        # signed with Microsoft's Artifact Signing when the secrets are set (see below); without them the program is left unsigned
+        # and Windows SmartScreen / Defender may warn about it. Secrets: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (the app
+        # registration the login goes through). Variables: SIGNING_ENDPOINT (e.g. https://eus.codesigning.azure.net/), SIGNING_ACCOUNT,
+        # SIGNING_PROFILE (the names of the account and the certificate profile).
+        if: matrix.goos == 'windows' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows program
+        if: matrix.goos == 'windows' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\WordProjector.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
       - name: Package macOS
         if: matrix.goos == 'darwin'
         shell: bash
