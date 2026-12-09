@@ -68,7 +68,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
 
   const marked = (r: { start: number; end: number }) => caretLine !== null && caretLine >= r.start && caretLine <= r.end;
   useEffect(() => {
-    stanzaBox.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+    stanzaBox.current?.querySelector('.marked')?.scrollIntoView({ block: 'nearest' });
   }, [caretLine, stanzas]);
 
   const set = (p: Partial<Song>) => setS((x) => ({ ...x, ...p }));
@@ -213,9 +213,9 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
           {tab === 'lyrics' ? (
             <div className="tabpage" style={{ flexDirection: 'row', gap: 8 }}>
               <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} onCaretLine={setCaretLine} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
-              <div ref={stanzaBox} className="list active" style={{ flex: 1, minWidth: 0, pointerEvents: 'none' }}>
+              <div ref={stanzaBox} className="list" style={{ flex: 1, minWidth: 0, pointerEvents: 'none' }}>
                 {stanzas.map((st, i) => (
-                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'sel' : ''}`}><StanzaText text={st.text} /></div>
+                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'marked' : ''}`} style={marked(st) ? { background: 'var(--row-hover)' } : undefined}><StanzaText text={st.text} /></div>
                 ))}
               </div>
             </div>
