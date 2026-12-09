@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import Modal, { alertDialog, promptDialog, useDiscardGuard } from '../components/Modal';
 import { useStore } from '../lib/store';
 import { api } from '../lib/api';
+import { usePresent } from '../lib/usePresent';
 import { t } from '../i18n';
-import type { Song, Songbook, SongStyle } from '../lib/types';
+import type { RenderSlide, Song, Songbook, SongStyle } from '../lib/types';
 import { HighlightTextarea, DropSelect } from '../components/Pickers';
 import NameInfoDialog from './NameInfoDialog';
 import SongStyleForm from './SongStyleForm';
@@ -39,6 +40,20 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
   const [, setBooks] = useState<Songbook[]>(songbooks);
   const categories = boot.categories.map((name, id) => ({ id, name: t(name) })).sort((a, b) => a.name.localeCompare(b.name));
   const titles = [...boot.titles.verse, ...boot.titles.verse.map((w) => '&' + w), ...boot.titles.refrain, ...boot.titles.refrain.map((w) => '&' + w), ...boot.titles.slide];
+
+  // while Preview is on, the first stanza of the song goes to the displays, again after every change
+  const { present, escStopsPreview } = usePresent();
+  const latest = useRef(0);
+  const previewKey = JSON.stringify([s, theme]);
+  useEffect(() => {
+    if (!present.on || !ready) return;
+    const n = ++latest.current;
+    api.previewSong(s, 0)
+      .then((slide) => { if (n === latest.current) present.send(slide as RenderSlide); })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present.on, ready, previewKey]);
+  useEffect(() => () => { latest.current++; }, []);
 
   const set = (p: Partial<Song>) => setS((x) => ({ ...x, ...p }));
   const setStyle = (fn: (own: SongStyle) => SongStyle | undefined) => setS((x) => ({ ...x, style: fn(x.style ?? {}) }));
@@ -135,11 +150,14 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
     <Modal
       title={t('Edit song')}
       onClose={requestClose}
+      closeOnEscape={!escStopsPreview}
       width={760}
       height="92vh"
       buttons={
         <>
           {tab === 'style' && <button disabled={!s.style || !Object.keys(s.style).length} onClick={() => set({ style: undefined })}>{t('Reset All')}</button>}
+          <button className={present.on ? 'primary' : ''} aria-pressed={present.on} onClick={present.toggle}
+            title={present.on ? t('Stop showing the preview on the displays') : t('Show the preview on the displays')}>{t('Preview')}</button>
           <span className="grow" />
           <button onClick={requestClose}>{t('Cancel')}</button>
           <button className="primary" onClick={save}>{t('Save')}</button>
