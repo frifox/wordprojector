@@ -213,9 +213,9 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
           {tab === 'lyrics' ? (
             <div className="tabpage" style={{ flexDirection: 'row', gap: 8 }}>
               <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} onCaretLine={setCaretLine} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
-              <div ref={stanzaBox} className="list" style={{ flex: 1, minWidth: 0, pointerEvents: 'none' }}>
+              <div ref={stanzaBox} className="list" style={{ flex: 1, minWidth: 0 }}>
                 {stanzas.map((st, i) => (
-                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'marked' : ''}`} style={marked(st) ? { background: 'var(--row-hover)' } : undefined}><StanzaText text={st.text} /></div>
+                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'marked' : ''}`} style={{ pointerEvents: 'none', ...(marked(st) ? { background: 'var(--row-hover)' } : null) }}><StanzaText text={st.text} /></div>
                 ))}
               </div>
             </div>
