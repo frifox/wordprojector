@@ -109,7 +109,7 @@ function Calendar({ events, shown, day, onShown, onDay, onMove }: {
   const today = isoDate(new Date());
   const year = shown.getFullYear();
   const month = shown.getMonth();
-  const firstDay = getLanguage() === 'en' ? 0 : 1; // Sunday or Monday
+  const firstDay = 1; // Monday
   const blanks = (shown.getDay() - firstDay + 7) % 7;
   const days = new Date(year, month + 1, 0).getDate();
   const withEvents = new Set(events.map((e) => e.date));
