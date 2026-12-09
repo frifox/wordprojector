@@ -380,7 +380,9 @@ export function HighlightTextarea({ value, onChange, titleWords, rows, style, au
   const lines = value.split('\n');
   const isTitle = (l: string) => titleWords.some((w) => l.startsWith(w));
   const common: React.CSSProperties = {
-    font: '13px/1.35 Menlo, Consolas, "Courier New", monospace',
+    // the font of the stanza list of the Songs tab
+    font: 'inherit',
+    lineHeight: 1.35,
     padding: '4px 6px',
     whiteSpace: 'pre-wrap',
     overflowWrap: 'break-word',

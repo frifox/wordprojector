@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import type { RenderSlide, Song, Songbook, SongStyle } from '../lib/types';
 import { HighlightTextarea, DropSelect } from '../components/Pickers';
 import NameInfoDialog from './NameInfoDialog';
+import StanzaText from '../components/StanzaText';
 import SongStyleForm from './SongStyleForm';
 
 function blankSong(): Song {
@@ -54,6 +55,13 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [present.on, ready, previewKey]);
   useEffect(() => () => { latest.current++; }, []);
+
+  // the stanzas the lyrics are parsed into: what the stanza list of the Songs tab shows
+  const [stanzas, setStanzas] = useState<string[]>([]);
+  useEffect(() => {
+    const id = window.setTimeout(() => { api.stanzas(s.text || '').then((l) => setStanzas(l ?? [])).catch(() => {}); }, 200);
+    return () => window.clearTimeout(id);
+  }, [s.text]);
 
   const set = (p: Partial<Song>) => setS((x) => ({ ...x, ...p }));
   const setStyle = (fn: (own: SongStyle) => SongStyle | undefined) => setS((x) => ({ ...x, style: fn(x.style ?? {}) }));
@@ -195,8 +203,13 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
             ))}
           </div>
           {tab === 'lyrics' ? (
-            <div className="tabpage">
-              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} style={{ flex: 1, minHeight: 0 }} />
+            <div className="tabpage" style={{ flexDirection: 'row', gap: 8 }}>
+              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
+              <div className="list" style={{ flex: 1, minWidth: 0 }}>
+                {stanzas.map((st, i) => (
+                  <div key={i} className="item spaced nowrap"><StanzaText text={st} /></div>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="tabpage song-style" style={{ overflow: 'auto', display: 'block' }}>
