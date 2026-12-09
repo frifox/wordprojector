@@ -116,7 +116,7 @@ func (s *Shell) AskPortBusy(port int, existing string, canConnect bool) int {
 	if existing != "" {
 		msg += fmt.Sprintf("\n\n%s is already running there.", existing)
 		if canConnect {
-			d.AddButton("Connect to Existing").OnClick(func() { choice = PortConnect })
+			d.AddButton("Connect to Running Backend").OnClick(func() { choice = PortConnect })
 		}
 	} else {
 		msg += "\n\nAnother program is using it."
