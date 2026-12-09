@@ -47,13 +47,13 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
   const latest = useRef(0);
   const previewKey = JSON.stringify([s, theme]);
   useEffect(() => {
-    if (!present.on || !ready) return;
+    if (!present.on || !ready || tab !== 'style') return;
     const n = ++latest.current;
     api.previewSong(s, 0)
       .then((slide) => { if (n === latest.current) present.send(slide as RenderSlide); })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [present.on, ready, previewKey]);
+  }, [present.on, ready, tab, previewKey]);
   useEffect(() => () => { latest.current++; }, []);
 
   // the stanzas the lyrics are parsed into: what the stanza list of the Songs tab shows
@@ -174,8 +174,8 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
       buttons={
         <>
           {tab === 'style' && <button disabled={!s.style || !Object.keys(s.style).length} onClick={() => set({ style: undefined })}>{t('Reset All')}</button>}
-          <button className={present.on ? 'primary' : ''} aria-pressed={present.on} onClick={present.toggle}
-            title={present.on ? t('Stop showing the preview on the displays') : t('Show the preview on the displays')}>{t('Preview')}</button>
+          {tab === 'style' && <button className={present.on ? 'primary' : ''} aria-pressed={present.on} onClick={present.toggle}
+            title={present.on ? t('Stop showing the preview on the displays') : t('Show the preview on the displays')}>{t('Preview')}</button>}
           <span className="grow" />
           <button onClick={requestClose}>{t('Cancel')}</button>
           <button className="primary" onClick={save}>{t('Save')}</button>
@@ -209,7 +209,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
         <div className="tabs" style={{ flex: 1, height: 'auto', minHeight: 260 }}>
           <div className="tabbar">
             {([['lyrics', t('Lyrics')], ['style', t('Theme Override')]] as const).map(([id, label]) => (
-              <div key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>{label}</div>
+              <div key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => { if (id !== 'style' && present.on) present.toggle(); setTab(id); }}>{label}</div>
             ))}
           </div>
           {tab === 'lyrics' ? (
