@@ -700,6 +700,11 @@ mark {
   position: relative;
   transition: width 0.12s ease;
 }
+/* tabs in a dialog: the page has its own edges (in the main window its neighbours draw them) */
+.tabs.framed > .tabpage {
+  border: 1px solid var(--border);
+  border-top: 0;
+}
 /* beside the open sidebar the tab page draws its own left edge; collapsed, that is the line of the sidebar's strip */
 .sidebar.open + .tabs > .tabpage {
   border-left: 1px solid var(--border);

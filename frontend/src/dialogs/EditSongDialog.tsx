@@ -206,7 +206,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
             <input type="text" className="grow" value={s.musicBy} onChange={(e) => set({ musicBy: e.target.value })} />
           </div>
         </div>
-        <div className="tabs" style={{ flex: 1, height: 'auto', minHeight: 260 }}>
+        <div className="tabs framed" style={{ flex: 1, height: 'auto', minHeight: 260 }}>
           <div className="tabbar">
             {([['lyrics', t('Lyrics')], ['style', t('Theme Override')]] as const).map(([id, label]) => (
               <div key={id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => { if (id !== 'style' && present.on) present.toggle(); setTab(id); }}>{label}</div>
