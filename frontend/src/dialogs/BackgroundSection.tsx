@@ -248,12 +248,12 @@ export default function BackgroundSection({ pool, v, onChange, onPool, top, opac
             <b style={{ fontSize: 12 }}>{t('Images')}</b>
             <span className="muted" style={{ fontSize: 12 }}>{images.length}</span>
             <span className="grow" />
-            <button className="small" disabled={!selected} onClick={openViewer} title={t('Show the highlighted image full window')}>{t('Preview')}</button>
+            {!wrap && <button className="small" disabled={!selected} onClick={openViewer} title={t('Show the highlighted image full window')}>{t('Preview')}</button>}
             <button className="small" onClick={add} title={t('Add images...')}>{t('Add')}</button>
           </div>
           <div className="row" tabIndex={0} style={{ gap: 10, alignItems: 'flex-start', flexWrap: 'wrap', padding: 8, minHeight: 90, maxHeight: 260, overflow: 'auto', outline: 'none' }}
             onKeyDown={(e) => {
-              if (e.key === ' ' && !locked && !(e.target instanceof HTMLInputElement) && selected) { e.preventDefault(); openViewer(); }
+              if (e.key === ' ' && !wrap && !locked && !(e.target instanceof HTMLInputElement) && selected) { e.preventDefault(); openViewer(); }
             }}>
             {images.map((img) => (
               <BgTile key={img.id} src={pool.url(img.id)} video={img.video} name={img.name} selected={img.id === v.imageId} aspect={screenW / screenH} onChoose={() => choose(img)} onRemove={() => removeImg(img)} onRename={(n) => renameImg(img, n)} />
