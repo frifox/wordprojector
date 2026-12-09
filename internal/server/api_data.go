@@ -180,6 +180,18 @@ func (s *Server) routes() {
 		}
 		writeJSON(w, list)
 	})
+	// the stanzas with the lines of the text they come from (the song editor marks the one under the cursor)
+	m.HandleFunc("POST /api/songs/stanza-ranges", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		_ = readJSON(r, &in)
+		list := songs.StanzaRanges(in.Text)
+		if list == nil {
+			list = []songs.StanzaRange{}
+		}
+		writeJSON(w, list)
+	})
 	m.HandleFunc("POST /api/songs", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Song       songs.Song `json:"song"`

@@ -57,11 +57,19 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
   useEffect(() => () => { latest.current++; }, []);
 
   // the stanzas the lyrics are parsed into: what the stanza list of the Songs tab shows
-  const [stanzas, setStanzas] = useState<string[]>([]);
+  const [stanzas, setStanzas] = useState<{ text: string; start: number; end: number }[]>([]);
+  // the line of the lyrics the caret is on: the stanzas made of it (a refrain comes back after every verse) are marked
+  const [caretLine, setCaretLine] = useState<number | null>(null);
+  const stanzaBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const id = window.setTimeout(() => { api.stanzas(s.text || '').then((l) => setStanzas(l ?? [])).catch(() => {}); }, 200);
+    const id = window.setTimeout(() => { api.stanzaRanges(s.text || '').then((l) => setStanzas(l ?? [])).catch(() => {}); }, 200);
     return () => window.clearTimeout(id);
   }, [s.text]);
+
+  const marked = (r: { start: number; end: number }) => caretLine !== null && caretLine >= r.start && caretLine <= r.end;
+  useEffect(() => {
+    stanzaBox.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+  }, [caretLine, stanzas]);
 
   const set = (p: Partial<Song>) => setS((x) => ({ ...x, ...p }));
   const setStyle = (fn: (own: SongStyle) => SongStyle | undefined) => setS((x) => ({ ...x, style: fn(x.style ?? {}) }));
@@ -204,10 +212,10 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
           </div>
           {tab === 'lyrics' ? (
             <div className="tabpage" style={{ flexDirection: 'row', gap: 8 }}>
-              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
-              <div className="list" style={{ flex: 1, minWidth: 0, background: 'color-mix(in srgb, var(--base) 50%, var(--tab-active))', pointerEvents: 'none' }}>
+              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} onCaretLine={setCaretLine} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
+              <div ref={stanzaBox} className="list active" style={{ flex: 1, minWidth: 0, pointerEvents: 'none' }}>
                 {stanzas.map((st, i) => (
-                  <div key={i} className="item spaced nowrap"><StanzaText text={st} /></div>
+                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'sel' : ''}`}><StanzaText text={st.text} /></div>
                 ))}
               </div>
             </div>

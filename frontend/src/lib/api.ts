@@ -56,6 +56,7 @@ export const api = {
   deleteSongbook: (id: number) => del(`/api/songbooks/${id}`),
   songs: () => get<Song[]>('/api/songs'),
   song: (id: number) => get<Song>(`/api/songs/${id}`),
+  stanzaRanges: (text: string) => post<{ text: string; start: number; end: number }[]>('/api/songs/stanza-ranges', { text }),
   stanzas: (text: string) => post<string[]>('/api/songs/stanzas', { text }),
   createSong: (song: Song, mediaDraft = '') => post<{ id: number }>('/api/songs', { song, mediaDraft }),
   updateSong: (song: Song) => put(`/api/songs/${song.id}`, { song }),

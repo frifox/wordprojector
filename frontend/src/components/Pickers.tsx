@@ -375,7 +375,7 @@ export function Select({ value, options, onChange, disabled, style }: { value: n
 }
 
 /** Textarea with a highlighted backdrop (stanza/announcement titles). */
-export function HighlightTextarea({ value, onChange, titleWords, rows, style, autoFocus }: { value: string; onChange: (v: string) => void; titleWords: string[]; rows?: number; style?: React.CSSProperties; autoFocus?: boolean }) {
+export function HighlightTextarea({ value, onChange, titleWords, rows, style, autoFocus, onCaretLine }: { value: string; onChange: (v: string) => void; titleWords: string[]; rows?: number; style?: React.CSSProperties; autoFocus?: boolean; onCaretLine?: (line: number | null) => void }) {
   const [scroll, setScroll] = useState(0);
   const lines = value.split('\n');
   const isTitle = (l: string) => titleWords.some((w) => l.startsWith(w));
@@ -407,6 +407,9 @@ export function HighlightTextarea({ value, onChange, titleWords, rows, style, au
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
+        // the line the caret is on (counted from 0); none once the box is left
+        onSelect={onCaretLine && ((e) => onCaretLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length - 1))}
+        onBlur={onCaretLine && (() => onCaretLine(null))}
         style={{ ...common, position: 'relative', width: '100%', height: '100%', background: 'transparent', color: 'var(--text)', display: 'block', resize: 'none', outline: 'none' }}
       />
     </div>

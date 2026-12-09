@@ -71,37 +71,63 @@ func getStanzaBlock(i *int, list []string) string {
 	return strings.TrimSpace(block.String())
 }
 
-func removeLast(n int, list []string) []string {
+func removeLast[T any](n int, list []T) []T {
 	if n > len(list) {
 		n = len(list)
 	}
 	return list[:len(list)-n]
 }
 
+// StanzaRange is one stanza of the singing order with the lines of the song text it came from (a refrain
+// repeated after the verses comes from the same lines every time).
+type StanzaRange struct {
+	Text  string `json:"text"`
+	Start int    `json:"start"` // first line of the block in the song text, from 0
+	End   int    `json:"end"`   // last line of the block
+}
+
 // StanzaList prepares the list of slides for a song in correct singing order,
 // automatically repeating the refrain after each verse. This is a faithful
 // port of Song::getSongTextList() from the original program.
 func StanzaList(songText string) []string {
-	var formatted []string
-	var chorus []string
+	ranges := StanzaRanges(songText)
+	list := make([]string, len(ranges))
+	for i, r := range ranges {
+		list[i] = r.Text
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	return list
+}
+
+// StanzaRanges is StanzaList with the lines of the song text of every stanza.
+func StanzaRanges(songText string) []StanzaRange {
+	var formatted []StanzaRange
+	var chorus []StanzaRange
 	hasChorus := false
 	hasVstavka := false
 	chor := 0
 	songlist := strings.Split(strings.ReplaceAll(songText, "\r\n", "\n"), "\n")
 	listcount := len(songlist)
 	pnum := 0
+	// the block starting at the current line, with the lines it covers
+	block := func() StanzaRange {
+		start := pnum
+		text := getStanzaBlock(&pnum, songlist)
+		return StanzaRange{Text: text, Start: start, End: min(pnum, listcount-1)}
+	}
 	for pnum < listcount {
 		line := songlist[pnum]
 		switch {
 		case IsStanzaVerseTitle(line):
-			text := getStanzaBlock(&pnum, songlist)
-			formatted = append(formatted, text)
+			formatted = append(formatted, block())
 			if hasChorus {
 				formatted = append(formatted, chorus...)
 			}
 			hasVstavka = false
 		case IsStanzaAndVerseTitle(line):
-			text := getStanzaBlock(&pnum, songlist)
+			text := block()
 			if hasChorus {
 				formatted = removeLast(len(chorus), formatted)
 			}
@@ -111,13 +137,12 @@ func StanzaList(songText string) []string {
 			}
 			hasVstavka = false
 		case IsStanzaSlideTitle(line):
-			text := getStanzaBlock(&pnum, songlist)
-			formatted = append(formatted, text)
+			formatted = append(formatted, block())
 			hasVstavka = true
 		case IsStanzaRefrainTitle(line):
-			text := getStanzaBlock(&pnum, songlist)
+			text := block()
 			chorusOld := chorus
-			chorus = []string{text}
+			chorus = []StanzaRange{text}
 			hasChorus = true
 			chor++
 			if chor == 1 {
@@ -132,7 +157,7 @@ func StanzaList(songText string) []string {
 			}
 			hasVstavka = false
 		case IsStanzaAndRefrainTitle(line):
-			text := getStanzaBlock(&pnum, songlist)
+			text := block()
 			formatted = removeLast(len(chorus), formatted)
 			chorus = append(chorus, text)
 			formatted = append(formatted, chorus...)

@@ -44,3 +44,18 @@ func TestSplitStanza(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestStanzaRangesRefrainRepeats(t *testing.T) {
+	text := "Verse 1\na\n\nRefrain\nr\n\nVerse 2\nb"
+	got := StanzaRanges(text)
+	// verse 1, refrain, verse 2, refrain again: the refrain always comes from its own lines
+	want := [][2]int{{0, 2}, {3, 5}, {6, 7}, {3, 5}}
+	if len(got) != len(want) {
+		t.Fatalf("got %d stanzas: %+v", len(got), got)
+	}
+	for i, w := range want {
+		if got[i].Start != w[0] || got[i].End != w[1] {
+			t.Errorf("stanza %d: lines %d-%d, want %d-%d", i, got[i].Start, got[i].End, w[0], w[1])
+		}
+	}
+}
