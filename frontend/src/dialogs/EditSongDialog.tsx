@@ -60,6 +60,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
   const [stanzas, setStanzas] = useState<{ text: string; start: number; end: number }[]>([]);
   // the line of the lyrics the caret is on: the stanzas made of it (a refrain comes back after every verse) are marked
   const [caretLine, setCaretLine] = useState<number | null>(null);
+  const [hoverLine, setHoverLine] = useState<number | null>(null);
   const stanzaBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const id = window.setTimeout(() => { api.stanzaRanges(s.text || '').then((l) => setStanzas(l ?? [])).catch(() => {}); }, 200);
@@ -67,6 +68,7 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
   }, [s.text]);
 
   const marked = (r: { start: number; end: number }) => caretLine !== null && caretLine >= r.start && caretLine <= r.end;
+  const hovered = (r: { start: number; end: number }) => hoverLine !== null && hoverLine >= r.start && hoverLine <= r.end;
   useEffect(() => {
     stanzaBox.current?.querySelector('.marked')?.scrollIntoView({ block: 'nearest' });
   }, [caretLine, stanzas]);
@@ -212,10 +214,10 @@ export default function EditSongDialog({ mode, song, onClose }: { mode: 'new' | 
           </div>
           {tab === 'lyrics' ? (
             <div className="tabpage" style={{ flexDirection: 'row', gap: 8 }}>
-              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} onCaretLine={setCaretLine} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
+              <HighlightTextarea value={s.text || ''} onChange={(v) => set({ text: v })} titleWords={titles} onCaretLine={setCaretLine} onHoverLine={setHoverLine} style={{ flex: 1, minHeight: 0, minWidth: 0 }} />
               <div ref={stanzaBox} className="list" style={{ flex: 1, minWidth: 0, pointerEvents: 'none' }}>
                 {stanzas.map((st, i) => (
-                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'marked' : ''}`} style={marked(st) ? { background: 'var(--row-hover)' } : undefined}><StanzaText text={st.text} /></div>
+                  <div key={i} className={`item spaced nowrap ${marked(st) ? 'marked' : ''} ${hovered(st) ? 'sel' : ''}`} style={marked(st) ? { background: 'var(--row-hover)' } : undefined}><StanzaText text={st.text} /></div>
                 ))}
               </div>
             </div>

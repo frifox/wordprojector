@@ -375,8 +375,20 @@ export function Select({ value, options, onChange, disabled, style }: { value: n
 }
 
 /** Textarea with a highlighted backdrop (stanza/announcement titles). */
-export function HighlightTextarea({ value, onChange, titleWords, rows, style, autoFocus, onCaretLine }: { value: string; onChange: (v: string) => void; titleWords: string[]; rows?: number; style?: React.CSSProperties; autoFocus?: boolean; onCaretLine?: (line: number | null) => void }) {
+export function HighlightTextarea({ value, onChange, titleWords, rows, style, autoFocus, onCaretLine, onHoverLine }: { value: string; onChange: (v: string) => void; titleWords: string[]; rows?: number; style?: React.CSSProperties; autoFocus?: boolean; onCaretLine?: (line: number | null) => void; onHoverLine?: (line: number | null) => void }) {
   const [scroll, setScroll] = useState(0);
+  const mirror = useRef<HTMLDivElement>(null);
+  // the line under the pointer: found on the hidden copy of the text, whose lines are laid out like the box's own
+  const hover = (y: number | null) => {
+    if (!onHoverLine) return;
+    if (y === null) { onHoverLine(null); return; }
+    const rows = mirror.current?.children;
+    for (let i = 0; rows && i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (y >= r.top && y < r.bottom) { onHoverLine(i); return; }
+    }
+    onHoverLine(null);
+  };
   const lines = value.split('\n');
   const isTitle = (l: string) => titleWords.some((w) => l.startsWith(w));
   const common: React.CSSProperties = {
@@ -392,7 +404,7 @@ export function HighlightTextarea({ value, onChange, titleWords, rows, style, au
   return (
     <div style={{ position: 'relative', background: 'var(--base)', border: '1px solid var(--border)', borderRadius: 3, overflow: 'hidden', ...style }}>
       <div aria-hidden style={{ ...common, position: 'absolute', inset: 0, color: 'transparent', overflow: 'hidden', pointerEvents: 'none' }}>
-        <div style={{ transform: `translateY(-${scroll}px)` }}>
+        <div ref={mirror} style={{ transform: `translateY(-${scroll}px)` }}>
           {lines.map((l, i) => (
             <div key={i} style={{ minHeight: '1.35em' }}>
               <span style={isTitle(l) ? { background: 'var(--stanza-title)', color: 'transparent' } : undefined}>{l || ' '}</span>
@@ -410,6 +422,8 @@ export function HighlightTextarea({ value, onChange, titleWords, rows, style, au
         // the line the caret is on (counted from 0); none once the box is left
         onSelect={onCaretLine && ((e) => onCaretLine(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length - 1))}
         onBlur={onCaretLine && (() => onCaretLine(null))}
+        onMouseMove={onHoverLine && ((e) => hover(e.clientY))}
+        onMouseLeave={onHoverLine && (() => hover(null))}
         style={{ ...common, position: 'relative', width: '100%', height: '100%', background: 'transparent', color: 'var(--text)', display: 'block', resize: 'none', outline: 'none' }}
       />
     </div>
